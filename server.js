@@ -18,6 +18,7 @@ const adminSessions = require("./services/adminSessions");
 const EmailQueue = require("./services/emailQueue");
 
 const maintenanceGate = require("./middleware/maintenance");
+const { siteCors } = require("./middleware/siteCors");
 const { flagsEndpoint } = require("./routes/serwis");
 
 // ===== EXPRESS =====
@@ -142,7 +143,10 @@ app.set("emailQueue", emailQueue);
 // ===== ROUTERY =====
 app.use("/api/auth", authRoutes);
 app.use(ADMIN_PREFIX, adminRoutes);
-app.get("/api/flags", flagsEndpoint);
+// Public Gatsby endpoints (ceea.org.pl) — CORS + CORP override for cross-origin fetch/beacon
+app.options("/api/flags", siteCors);
+app.get("/api/flags", siteCors, flagsEndpoint);
+app.options("/api/track", siteCors);
 app.use(maintenanceGate);
 app.use("/", userRoutes);
 

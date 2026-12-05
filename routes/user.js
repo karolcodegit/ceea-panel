@@ -11,6 +11,7 @@ const { resolveIcon } = require("../config/user-icons");
 const rateLimit = require("express-rate-limit");
 const { sendPasswordEmail, sendPasswordResetEmail } = require("../services/mailer");
 const { generatePassword, hashPassword, verifyPassword } = require("../services/passwords");
+const { siteCors } = require("../middleware/siteCors");
 const crypto = require("crypto");
 
 // ── Reset hasła jednorazowym linkiem (audyt #7) ──
@@ -843,8 +844,7 @@ router.get("/regulamin", async (req, res) => {
 });
 
 // publiczny licznik odwiedzin strony (beacon z ceea.org.pl)
-router.post("/api/track", express.text({ type: "*/*", limit: "2kb" }), async (req, res) => {
-  res.set("Access-Control-Allow-Origin", "https://ceea.org.pl");
+router.post("/api/track", siteCors, express.text({ type: "*/*", limit: "2kb" }), async (req, res) => {
   try {
     const payload = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
     const path = String(payload.path || "").slice(0, 200);
