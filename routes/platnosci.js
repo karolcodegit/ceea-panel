@@ -56,19 +56,18 @@ function shipmentIdOf(order) {
 // Utworzenie przesyłki NIE zmienia statusu zamówienia — zostaje „Opłacone"
 // do czasu kliknięcia osobnej akcji „Wysłane" (kontrola stanu magazynowego).
 async function saveShipmentToOrder(orderId, shipment, size) {
-  await supabase
-    .from("book_orders")
-    .update({
-      inpost_shipment_id: shipment.id,
-      // ShipX czasem zwraca numer dopiero później — dociągnie go odświeżanie statusu
-      tracking_number: shipment.trackingNumber
-        ? String(shipment.trackingNumber)
-        : null,
-      inpost_status: shipment.status || null,
-      inpost_status_at: new Date().toISOString(),
-      parcel_size: shipment.size || size,
-    })
-    .eq("id", orderId);
+  const parcelSize = shipment.size || size;
+  const patch = {
+    inpost_shipment_id: shipment.id,
+    // ShipX czasem zwraca numer dopiero później — dociągnie go odświeżanie statusu
+    tracking_number: shipment.trackingNumber
+      ? String(shipment.trackingNumber)
+      : null,
+    inpost_status: shipment.status || null,
+    inpost_status_at: new Date().toISOString(),
+  };
+  if (parcelSize) patch.parcel_size = parcelSize;
+  await supabase.from("book_orders").update(patch).eq("id", orderId);
 }
 
 // Wyczyszczenie danych przesyłki po jej anulowaniu.
@@ -88,27 +87,56 @@ async function clearShipmentFromOrder(orderId) {
 
 // Automatyczne utworzenie przesyłki po zaksięgowaniu wpłaty.
 // Paczkomat → inpost_locker_standard; kurier → inpost_courier_standard
-// (kurier może się nie udać przy błędnym adresie — wtedy wyjątek,
+// (kurier może się nie udać przy błędnym adresie / braku usługi — wtedy wyjątek,
 //  płatność zostaje, przesyłkę tworzysz ręcznie ze szczegółów zamówienia).
 async function autoCreateShipment(order) {
-  if (shipmentIdOf(order) || order.tracking_number) return { skipped: "exists" };
+  // Idempotencja: świeży odczyt z DB (podwójne kliknięcie / alreadyPaid).
+  const { data: fresh } = await supabase
+    .from("book_orders")
+    .select("*")
+    .eq("id", order.id)
+    .single();
+  const current = fresh || order;
+
+  if (shipmentIdOf(current) || current.tracking_number) return { skipped: "exists" };
   if (!process.env.INPOST_API_TOKEN || !process.env.INPOST_ORG_ID)
     return { skipped: "no-config" };
 
-  const kind = deliveryKindOf(order);
-  const size = autoParcelSize(order);
+  const kind = deliveryKindOf(current);
+  const size = autoParcelSize(current);
 
+  let shipment;
   if (kind === "parcel_locker") {
-    const shipment = await inpost.createLockerShipment(order, size);
-    await saveShipmentToOrder(order.id, shipment, size);
-    return { shipment };
+    shipment = await inpost.createLockerShipment(current, size);
+  } else if (kind === "courier") {
+    shipment = await inpost.createCourierShipment(current, size);
+  } else {
+    return { skipped: "other-delivery" };
   }
-  if (kind === "courier") {
-    const shipment = await inpost.createCourierShipment(order, size);
-    await saveShipmentToOrder(order.id, shipment, size);
-    return { shipment };
+
+  // Zapisz od razu ID (nawet przed potwierdzeniem), żeby drugi klik nie tworzył duplikatu.
+  await saveShipmentToOrder(current.id, shipment, size);
+
+  // Dociągnij tracking / confirmed — etykieta PDF wymaga potwierdzonej przesyłki.
+  try {
+    const ready = await inpost.waitUntilLabelReady(shipment.id);
+    if (
+      ready.trackingNumber !== shipment.trackingNumber ||
+      ready.status !== shipment.status
+    ) {
+      shipment = {
+        ...shipment,
+        status: ready.status || shipment.status,
+        trackingNumber: ready.trackingNumber || shipment.trackingNumber,
+      };
+      await saveShipmentToOrder(current.id, shipment, size);
+    }
+  } catch (e) {
+    // Przesyłka już jest — brak trackingu na razie; panel dociągnie później.
+    console.error("[autoCreateShipment] waitUntilLabelReady:", e.message);
   }
-  return { skipped: "other-delivery" };
+
+  return { shipment };
 }
 
 // Wysyłka maila systemowego — błąd maila NIGDY nie przerywa operacji
@@ -632,9 +660,23 @@ router.post("/platnosci/ksiazki/:id/wyslij", adminOnly, requireAdmin, async (req
     }
 
     await saveShipmentToOrder(order.id, shipment, size);
+    try {
+      const ready = await inpost.waitUntilLabelReady(shipment.id);
+      if (ready.trackingNumber || ready.status) {
+        shipment = {
+          ...shipment,
+          status: ready.status || shipment.status,
+          trackingNumber: ready.trackingNumber || shipment.trackingNumber,
+        };
+        await saveShipmentToOrder(order.id, shipment, size);
+      }
+    } catch (e) {
+      console.error("[ksiazki/wyslij] waitUntilLabelReady:", e.message);
+    }
 
+    const trackInfo = shipment.trackingNumber ? ` Numer: ${shipment.trackingNumber}.` : "";
     res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${order.id}?success=` +
-      encodeURIComponent(`Utworzono przesyłkę InPost (ID ${shipment.id}). Zamówienie pozostaje „Opłacone” — po sprawdzeniu stanu magazynowego kliknij „Wysłane”.`));
+      encodeURIComponent(`Utworzono przesyłkę InPost (ID ${shipment.id}).${trackInfo} Etykieta PDF jest w szczegółach. Zamówienie pozostaje „Opłacone” — po spakowaniu kliknij „Wysłane”.`));
   } catch (err) {
     res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${req.params.id}?error=` + encodeURIComponent(err.message));
   }
@@ -745,20 +787,38 @@ router.post("/platnosci/ksiazki/:id/anuluj", adminOnly, requireAdmin, async (req
   }
 });
 
-// Etykieta PDF
+// Etykieta PDF (ShipX: dopiero po confirmed — przy świeżej przesyłce krótko dociągamy status)
 router.get("/platnosci/ksiazki/:id/etykieta", adminOnly, requireAdmin, async (req, res) => {
   try {
     const { data: order } = await supabase
-      .from("book_orders").select("inpost_shipment_id, tracking_number").eq("id", req.params.id).single();
+      .from("book_orders").select("id, inpost_shipment_id, tracking_number, inpost_status").eq("id", req.params.id).single();
     const shipmentId = order && shipmentIdOf(order);
     if (!shipmentId) throw new Error("Brak przesyłki dla tego zamówienia");
 
-    const pdf = await inpost.getLabelPdf(shipmentId);
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `inline; filename="etykieta-${shipmentId}.pdf"`);
-    res.send(pdf);
+    try {
+      const pdf = await inpost.getLabelPdf(shipmentId);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="etykieta-${shipmentId}.pdf"`);
+      return res.send(pdf);
+    } catch (labelErr) {
+      // Częsty przypadek zaraz po utworzeniu: jeszcze nie confirmed.
+      const ready = await inpost.waitUntilLabelReady(shipmentId, { attempts: 5, delayMs: 1000 });
+      if (ready.trackingNumber || ready.status) {
+        const patch = { inpost_status_at: new Date().toISOString() };
+        if (ready.status) patch.inpost_status = ready.status;
+        if (ready.trackingNumber) patch.tracking_number = String(ready.trackingNumber);
+        await supabase.from("book_orders").update(patch).eq("id", order.id);
+      }
+      const pdf = await inpost.getLabelPdf(shipmentId);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="etykieta-${shipmentId}.pdf"`);
+      return res.send(pdf);
+    }
   } catch (err) {
-    res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${req.params.id}?error=` + encodeURIComponent(err.message));
+    const msg = /invalid_action|not.*bought|confirmed/i.test(String(err.message))
+      ? "Etykieta jeszcze niedostępna — InPost nie potwierdził przesyłki. Odśwież za chwilę."
+      : err.message;
+    res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${req.params.id}?error=` + encodeURIComponent(msg));
   }
 });
 
@@ -859,9 +919,17 @@ router.post(
       let shipMsg = "";
       try {
         const auto = await autoCreateShipment(order);
-        if (auto.shipment) shipMsg = " Przesyłka InPost utworzyła się automatycznie — po sprawdzeniu stanu magazynowego kliknij „Wysłane”.";
-        else if (auto.skipped === "other-delivery")
+        if (auto.shipment) {
+          shipMsg = auto.shipment.trackingNumber
+            ? ` Przesyłka InPost utworzona (nr ${auto.shipment.trackingNumber}) — etykieta PDF dostępna w szczegółach. Po spakowaniu kliknij „Wysłane”.`
+            : " Przesyłka InPost utworzona — etykieta PDF w szczegółach (numer śledzenia może dojść za chwilę). Po spakowaniu kliknij „Wysłane”.";
+        } else if (auto.skipped === "exists") {
+          shipMsg = " Przesyłka InPost już istnieje dla tego zamówienia.";
+        } else if (auto.skipped === "no-config") {
+          shipMsg = " UWAGA: brak INPOST_API_TOKEN / INPOST_ORG_ID — przesyłki nie utworzono. Uzupełnij env i utwórz przesyłkę ręcznie ze szczegółów.";
+        } else if (auto.skipped === "other-delivery") {
           shipMsg = " Nietypowa metoda dostawy — przesyłkę utwórz ręcznie w Managerze InPost.";
+        }
       } catch (e) {
         console.error("[ksiazki/zaplacono] auto-przesyłka:", e.message);
         shipMsg = " UWAGA: nie utworzono przesyłki (" + e.message + ") — utwórz ją ręcznie ze szczegółów zamówienia.";
