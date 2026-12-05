@@ -1,6 +1,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="<%= csrfToken %>">
+<% if (locals.adminPrefix) { %>
+<meta name="robots" content="noindex, nofollow">
+<% } %>
 <link rel="icon" type="image/png" href="/images/Icon-logo.png">
 <link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">
 

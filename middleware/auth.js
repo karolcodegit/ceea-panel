@@ -2,9 +2,16 @@ const ADMIN_PREFIX = "/ceea-poznan-admin";
 
 const adminSessions = require("../services/adminSessions");
 
-// Flaga: czy żądanie dotyczy panelu admina
+// Flaga: czy żądanie dotyczy panelu admina.
+// Dodatkowo: X-Robots-Tag na UI admina (V1 + V2), żeby crawlerzy
+// nie trzymali tych URL jako „crawled – currently not indexed”.
 const setAdminPathFlag = (req, res, next) => {
   req.isAdminPath = req.originalUrl.startsWith(ADMIN_PREFIX);
+  const p = req.path || "";
+  const isAdminV2 = p === "/v2" || p.startsWith("/v2/");
+  if (req.isAdminPath || isAdminV2) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  }
   next();
 };
 
