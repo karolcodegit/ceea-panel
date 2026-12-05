@@ -1,0 +1,5 @@
+# panel.ceea.org.pl — do not index admin or API surfaces
+User-agent: *
+Disallow: /ceea-poznan-admin
+Disallow: /v2
+Disallow: /api/

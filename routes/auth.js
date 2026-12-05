@@ -14,6 +14,15 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
 });
 
+// GSC crawls GET /api/auth/verify and previously hit the HTML soft-404.
+// Auth is POST-only — answer GET/HEAD with a hard JSON 404 + noindex.
+// Prefer 404 over 410: POST /verify remains live; GET was never a page.
+function authGetNotFound(req, res) {
+  res.set("X-Robots-Tag", "noindex, nofollow");
+  res.status(404).json({ error: "Not found" });
+}
+router.get(["/verify", "/verify-setup", "/start", "/wyloguj"], authGetNotFound);
+
 // ── Zapis admina do bazy (dawniej config/admins.js) ──
 const supabase = require("../config/supabase");
 const adminsService = require("../services/admins");
