@@ -1,8 +1,22 @@
 // services/mailer.js — wysyłka maili z panelu admina
-// Strategia: Zoho ZeptoMail EU (primary, darmowy 10k/mies.) → MailerSend (fallback, free 100/mies.)
-// API identyczne jak dotychczas: sendMail({to, subject, html, text}) + sendPasswordEmail
-const ZEPTO_API_KEY = process.env.ZEPTOMAIL_API_KEY;      // token bez prefixu "Zoho-enczapikey"
-const ZEPTO_FROM = process.env.ZEPTOMAIL_FROM_EMAIL || "sekretariat@ceea.org.pl";
+// Strategia: Polpo Mail SMTP (primary) → MailerSend (fallback, free 100/mies.)
+// API publiczne bez zmian: sendMail({to, subject, html, text}) + sendPasswordEmail
+//
+// Cutover: DNS może iść równolegle z deployem. Brak POLPO_MAIL_TOKEN / błąd SMTP
+// → MailerSend (mail działa bez Polpo DNS). Docs: https://polpomail.com/developers
+const nodemailer = require("nodemailer");
+
+const POLPO_TOKEN = process.env.POLPO_MAIL_TOKEN; // personal access token, scope `send` (pm_…)
+const POLPO_USER =
+  process.env.POLPO_MAIL_USER ||
+  process.env.MAIL_FROM_EMAIL ||
+  "sekretariat@ceea.org.pl";
+const POLPO_FROM =
+  process.env.POLPO_FROM_EMAIL ||
+  process.env.MAIL_FROM_EMAIL ||
+  POLPO_USER;
+const POLPO_HOST = process.env.POLPO_SMTP_HOST || "mx.polpomail.com";
+const POLPO_PORT = Number(process.env.POLPO_SMTP_PORT || 587);
 const MAILERSEND_API_KEY = process.env.MAILERSEND_API_KEY;
 
 // ── Logo (inline CID) – pobierane raz, cache'owane ──
@@ -21,34 +35,50 @@ async function getLogoBase64() {
 const FROM_EMAIL = process.env.MAIL_FROM_EMAIL || "sekretariat@ceea.org.pl";
 const FROM_NAME = process.env.MAIL_FROM_NAME || "CEEA Panel";
 
-// ── ZeptoMail / Zoho CPaaS (EU) ──
-async function sendViaZepto({ to, toName, subject, html, text }) {
-  if (!ZEPTO_API_KEY) throw new Error("Brak ZEPTOMAIL_API_KEY");
-  // ⚠️ Centrum danych EU – endpoint MUSI być cpaas.zoho.eu (nie api.zeptomail.com!)
-  const res = await fetch("https://cpaas.zoho.eu/v1.1/email", {
-    method: "POST",
-    headers: {
-      Authorization: `Zoho-enczapikey ${ZEPTO_API_KEY}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
+let polpoTransport = null;
+function getPolpoTransport() {
+  if (polpoTransport) return polpoTransport;
+  if (!POLPO_TOKEN) throw new Error("Brak POLPO_MAIL_TOKEN");
+  // SMTP: mx.polpomail.com, 587 STARTTLS (lub 465 TLS); user = pełny adres, pass = token
+  polpoTransport = nodemailer.createTransport({
+    host: POLPO_HOST,
+    port: POLPO_PORT,
+    secure: POLPO_PORT === 465,
+    auth: {
+      user: POLPO_USER,
+      pass: POLPO_TOKEN,
     },
-    body: JSON.stringify({
-      from: { address: ZEPTO_FROM, name: FROM_NAME },
-      to: [{ email_address: { address: to, name: toName || to } }],
-      reply_to: [{ address: ZEPTO_FROM }],
-      subject,
-      htmlbody: html,
-      textbody: text || "",
-      ...(logoB64 ? { inline_images: [{ content: logoB64, cid: "ceea-logo", mime_type: "image/jpeg" }] } : {}),
-    }),
   });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`ZeptoMail ${res.status}: ${body}`);
-  }
+  return polpoTransport;
 }
 
-// ── MailerSend (fallback) ──
+// ── Polpo Mail (SMTP; zachowuje CID logo) ──
+async function sendViaPolpo({ to, toName, subject, html, text }) {
+  const transport = getPolpoTransport();
+  const fromAddress = POLPO_FROM;
+  await transport.sendMail({
+    from: `"${FROM_NAME}" <${fromAddress}>`,
+    to: toName ? `"${toName}" <${to}>` : to,
+    replyTo: fromAddress,
+    subject,
+    html,
+    text: text || "",
+    ...(logoB64
+      ? {
+          attachments: [
+            {
+              filename: "logo.jpg",
+              content: Buffer.from(logoB64, "base64"),
+              cid: "ceea-logo",
+              contentType: "image/jpeg",
+            },
+          ],
+        }
+      : {}),
+  });
+}
+
+// ── MailerSend (fallback — required for zero-downtime cutover) ──
 async function sendViaMailerSend({ to, toName, subject, html, text }) {
   if (!MAILERSEND_API_KEY) throw new Error("Brak MAILERSEND_API_KEY");
   const res = await fetch("https://api.mailersend.com/v1/email", {
@@ -79,9 +109,9 @@ async function sendViaMailerSend({ to, toName, subject, html, text }) {
 async function sendMail(payload) {
   await getLogoBase64(); // logoB64 używane wewnątrz providerów
   try {
-    return await sendViaZepto(payload);
+    return await sendViaPolpo(payload);
   } catch (e) {
-    console.warn(`⚠️ ZeptoMail nie powiódł się (${e.message}) – fallback do MailerSend`);
+    console.warn(`⚠️ Polpo Mail nie powiódł się (${e.message}) – fallback do MailerSend`);
     return await sendViaMailerSend(payload);
   }
 }
@@ -219,6 +249,6 @@ module.exports = {
   sendOrderCanceledEmail,
   sendCourseRemovedEmail,
   sendAdminSetupEmail,
-  sendViaZepto,
+  sendViaPolpo,
   sendViaMailerSend,
 };

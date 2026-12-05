@@ -195,8 +195,8 @@ router.get("/", adminOnly, async (req, res) => {
     const sbOk = usersCount !== null && usersCount !== undefined;
     dash.infra = [
       { name: "Supabase", ok: sbOk, desc: "Baza danych" },
-      { name: "MailerSend", ok: !!(process.env.MAILERSEND_API_KEY || process.env.MAILERSEND_TOKEN), desc: "Wysyłka e-maili" },
-      { name: "ZeptoMail", ok: !!process.env.ZEPTOMAIL_API_KEY, desc: "Wysyłka (backup)" },
+      { name: "Polpo Mail", ok: !!process.env.POLPO_MAIL_TOKEN, desc: "Wysyłka e-maili (SMTP)" },
+      { name: "MailerSend", ok: !!(process.env.MAILERSEND_API_KEY || process.env.MAILERSEND_TOKEN), desc: "Wysyłka (fallback)" },
       { name: "Cloudinary", ok: !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_UPLOAD_PRESET), desc: "Pliki i media" },
       { name: "InPost ShipX", ok: !!(process.env.INPOST_API_TOKEN && process.env.INPOST_ORG_ID), desc: process.env.INPOST_ENV === "production" ? "Wysyłki (produkcja)" : "Wysyłki (sandbox)" },
       { name: "Google Cloud Run", ok: !!process.env.CEEA_API_URL, desc: "Rejestracja + płatności" },
@@ -276,7 +276,9 @@ router.get("/ustawienia", adminOnly, requireAdmin, async (req, res) => {
     process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_UPLOAD_PRESET
   );
   status.mailer = !!(
-    process.env.MAILERSEND_API_KEY || process.env.MAILERSEND_TOKEN
+    process.env.POLPO_MAIL_TOKEN ||
+    process.env.MAILERSEND_API_KEY ||
+    process.env.MAILERSEND_TOKEN
   );
 
   // UWAGA: bez try/catch błąd w listKeys() (brak tabeli admin_api_keys,
