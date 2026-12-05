@@ -147,6 +147,17 @@ async function createCourierShipment(order, size = "medium", sendingMethod = "di
   if (!order.city || !order.postcode)
     throw new Error("Zamówienie kurierskie wymaga miasta i kodu pocztowego.");
 
+  // Kontrakt kurierski B2C to inpost_courier_standard. Konta tylko z paczkomatem
+  // (locker) nie mają tej usługi — lepiej jasny komunikat niż surowy błąd ShipX.
+  const orgInfo = await api(`/organizations/${org}`);
+  const services = (orgInfo.services || []).map((s) => (typeof s === "string" ? s : s?.id)).filter(Boolean);
+  if (services.length && !services.includes("inpost_courier_standard")) {
+    throw new Error(
+      "Konto InPost nie ma aktywnej usługi kurierskiej (inpost_courier_standard). " +
+        "Utwórz przesyłkę ręcznie w Managerze InPost albo wyślij paczkomatem."
+    );
+  }
+
   const json = await api(`/organizations/${org}/shipments`, {
     method: "POST",
     body: {
@@ -185,6 +196,33 @@ async function getShipment(shipmentId) {
   return api(`/shipments/${shipmentId}`);
 }
 
+// Po utworzeniu ShipX kupuje ofertę asynchronicznie — etykieta PDF
+// jest dostępna dopiero od statusu „confirmed" (lub gdy jest tracking).
+// Krótki poll, żeby „Zapłacono" / „Utwórz przesyłkę" od razu dawały
+// numer śledzenia i działający PDF, zamiast błędu invalid_action.
+async function waitUntilLabelReady(shipmentId, { attempts = 8, delayMs = 1000 } = {}) {
+  let last = null;
+  for (let i = 0; i < attempts; i++) {
+    last = await getShipment(shipmentId);
+    const status = last?.status;
+    // Etykieta PDF od statusu confirmed (albo gdy ShipX już nadał tracking).
+    if (last?.tracking_number || status === "confirmed") {
+      return {
+        id: last.id,
+        status: last.status,
+        trackingNumber: last.tracking_number || null,
+      };
+    }
+    if (status === "canceled" || status === "rejected") break;
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return {
+    id: last?.id || shipmentId,
+    status: last?.status || null,
+    trackingNumber: last?.tracking_number || null,
+  };
+}
+
 // Etykieta PDF → Buffer
 async function getLabelPdf(shipmentId) {
   const res = await api(`/shipments/${shipmentId}/label?format=Pdf&type=A6`, { raw: true });
@@ -217,6 +255,7 @@ module.exports = {
   createCourierShipment,
   getLabelPdf,
   getShipment,
+  waitUntilLabelReady,
   cancelShipment,
   SIZES,
   isSandbox: () => ENV !== "production",
