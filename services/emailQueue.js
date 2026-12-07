@@ -1,5 +1,5 @@
 // services/emailQueue.js — kolejka wysyłki maili (dławienie: 1 mail / 45 s, limit dzienny)
-// Transport: services/mailer.js (Polpo Mail SMTP -> MailerSend fallback).
+// Transport: services/mailer.js (Polpo Mail SMTP only).
 // Schemat bez zmian: email_queue (recipient_email, subject, body_html, body_text, status,
 // attempts, scheduled_at, error_message, sent_at), email_logs, email_daily_stats.
 //
@@ -76,7 +76,7 @@ class EmailQueue {
 
       mail = rows[0];
 
-      // ── TRANSPORT przez mailer.js (Polpo Mail SMTP -> MailerSend fallback) ──
+      // ── TRANSPORT przez mailer.js (Polpo Mail SMTP) ──
       await sendMail({
         to: mail.recipient_email,
         toName: mail.recipient_name,
