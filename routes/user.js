@@ -12,6 +12,7 @@ const rateLimit = require("express-rate-limit");
 const { sendPasswordEmail, sendPasswordResetEmail } = require("../services/mailer");
 const { generatePassword, hashPassword, verifyPassword } = require("../services/passwords");
 const { siteCors } = require("../middleware/siteCors");
+const { absoluteUrl } = require("../utils/absoluteUrl");
 const crypto = require("crypto");
 
 // ── Reset hasła jednorazowym linkiem (audyt #7) ──
@@ -463,10 +464,11 @@ router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
   const email = (req.body.email || "").toLowerCase().trim();
   const reset = req.body.reset === true;
 
-  // Ta sama odpowiedź dla nieistniejących adresów — nie zdradzamy, kto jest w bazie
-  const sent = () => res.json({ status: "sent" });
+  // L1: zawsze ten sam status — UI zawsze idzie na krok hasła;
+  // reset/link wysyłamy tylko przy jawnym reset:true (bez enumeracji kont).
+  const ok = () => res.json({ status: "ok" });
 
-  if (!email) return sent();
+  if (!email) return ok();
 
   try {
     const { data: user, error: userErr } = await supabase
@@ -476,29 +478,24 @@ router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
       .maybeSingle();
 
     if (userErr) console.error("sprawdz/users:", userErr);
-    if (!user) return sent();
+    if (!user) return ok();
 
-       // Dostęp = OPŁACONA płatność (nowy model; enrollments = stary kurs)
-       const { data: paidPayment, error: payErr } = await supabase
-       .from("payments")
-       .select("id")
-       .eq("user_id", user.id)
-       .eq("status", "paid")
-       .limit(1)
-       .maybeSingle();
+    // Dostęp = OPŁACONA płatność (nowy model; enrollments = stary kurs)
+    const { data: paidPayment, error: payErr } = await supabase
+      .from("payments")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("status", "paid")
+      .limit(1)
+      .maybeSingle();
 
-     if (payErr) console.error("sprawdz/payments:", payErr);
-     if (!paidPayment) return sent();
+    if (payErr) console.error("sprawdz/payments:", payErr);
+    if (!paidPayment) return ok();
 
-    // ma już hasło i nie prosi o reset → widok hasła
-    if (user.password_hash && !reset) {
-      return res.json({ status: "password" });
-    }
+    // Bez resetu: nic nie wysyłamy (jednolita odpowiedź).
+    if (!reset) return ok();
 
-    // Pierwszy raz albo reset — jednorazowy LINK do ustawienia hasła (audyt #7).
-    // Dotychczas każdy znający adres e-mail mógł wymusić wygenerowanie nowego
-    // hasła (mail-bombing + utrata dostępu). Teraz hasło zmieni się dopiero
-    // po kliknięciu linku i ustawieniu nowego hasła przez właściciela skrzynki.
+    // Reset — jednorazowy LINK do ustawienia hasła (audyt #7).
     const resetToken = crypto.randomBytes(32).toString("hex");
 
     const { error: updErr } = await supabase
@@ -511,20 +508,22 @@ router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
 
     if (updErr) {
       console.error("sprawdz/update:", updErr);
-      return sent();
+      return ok();
     }
 
-    const resetLink = `${req.protocol}://${req.get("host")}/reset-hasla?token=${resetToken}&email=${encodeURIComponent(user.email)}`;
+    const resetLink = absoluteUrl(
+      `/reset-hasla?token=${resetToken}&email=${encodeURIComponent(user.email)}`
+    );
     try {
       await sendPasswordResetEmail(user.email, { resetLink, firstName: user.name });
     } catch (mailErr) {
       console.error("mail/reset:", mailErr.message);
     }
 
-    return sent();
+    return ok();
   } catch (err) {
     console.error("sprawdz:", err);
-    return sent();
+    return ok();
   }
 });
 
@@ -844,7 +843,15 @@ router.get("/regulamin", async (req, res) => {
 });
 
 // publiczny licznik odwiedzin strony (beacon z ceea.org.pl)
-router.post("/api/track", siteCors, express.text({ type: "*/*", limit: "2kb" }), async (req, res) => {
+const trackLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests" },
+});
+
+router.post("/api/track", siteCors, trackLimiter, express.text({ type: "*/*", limit: "2kb" }), async (req, res) => {
   try {
     const payload = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
     const path = String(payload.path || "").slice(0, 200);

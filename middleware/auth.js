@@ -51,6 +51,23 @@ const userOnly = (req, res, next) => {
   next();
 };
 
+// Super-admin gate (API keys / serwis / admin lifecycle / sensitive finance).
+const superOnly = (req, res, next) => {
+  if (res.locals.adminUser?.isSuper) return next();
+  const wantsJson =
+    req.xhr ||
+    (req.get("accept") || "").includes("application/json") ||
+    req.path.startsWith("/api/");
+  if (wantsJson) {
+    return res.status(403).json({ error: "Wymagane uprawnienia super admina." });
+  }
+  return res.redirect(
+    ADMIN_PREFIX +
+      "/?error=" +
+      encodeURIComponent("Ta operacja wymaga uprawnień super admina.")
+  );
+};
+
 // ── Sesje adminów (baza, hash tokenu) ─────────────────────────
 async function destroySession(app, token) {
   await adminSessions.deleteSession(token);
@@ -68,6 +85,7 @@ module.exports = {
   requireAdmin,
   adminOnly,
   userOnly,
+  superOnly,
   destroySession,
   currentSession,
 };

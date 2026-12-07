@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const supabase = require("../config/supabase");
-const { ADMIN_PREFIX, requireAdmin, adminOnly } = require("../middleware/auth");
+const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
 const {
   listTemplates,
   getTemplateDefaults,
@@ -135,8 +135,8 @@ router.post("/maile/preview", adminOnly, requireAdmin, async (req, res) => {
   }
 });
 
-// ── API: Dodaj do kolejki ──
-router.post("/maile", adminOnly, requireAdmin, async (req, res) => {
+// ── API: Dodaj do kolejki (mass-mail — tylko super admin, M3) ──
+router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
   try {
     const { courseId, templateKey, subject, preheader } = req.body;
     const values = parseValues(req.body);
