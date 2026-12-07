@@ -196,6 +196,31 @@ function sendOrderCanceledEmail(to, order, { wasPaid = false, ...extra } = {}) {
   });
 }
 
+// Etykieta InPost gotowa — mail WEWNĘTRZNY do sekretariatu / ORG_EMAIL (nie do klienta)
+function sendLabelReadyEmail(to, order, extra = {}) {
+  const PANEL_URL = process.env.PANEL_URL || "https://panel.ceea.org.pl";
+  const ADMIN_PREFIX = "/ceea-poznan-admin";
+  const panelUrl =
+    extra.panelUrl ||
+    `${PANEL_URL}${ADMIN_PREFIX}/platnosci/ksiazki/${order.id}`;
+  const tracking =
+    extra.trackingNumber ||
+    order.tracking_number ||
+    (order.trackingNumber ? String(order.trackingNumber) : "") ||
+    "";
+  return _sendTemplateEmail(
+    "label_ready",
+    to,
+    {
+      orderNumber: order.order_number || String(order.id || ""),
+      trackingNumber: tracking,
+      inpostStatus: extra.inpostStatus || order.inpost_status || "",
+      panelUrl,
+    },
+    { firstName: extra.firstName || "Zespole", surname: extra.surname || "" }
+  );
+}
+
 // Zamówienie książek oznaczone jako WYSŁANE (osobna akcja „Wysłane" w panelu)
 function sendShipmentSentEmail(to, order, extra = {}) {
   const m = String(order.delivery_method || "").toLowerCase();
@@ -244,6 +269,7 @@ module.exports = {
   sendMail,
   sendPasswordEmail,
   sendPasswordResetEmail,
+  sendLabelReadyEmail,
   sendShipmentCanceledEmail,
   sendShipmentSentEmail,
   sendOrderCanceledEmail,
