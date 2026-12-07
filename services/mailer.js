@@ -7,14 +7,12 @@
 const nodemailer = require("nodemailer");
 
 const POLPO_TOKEN = process.env.POLPO_MAIL_TOKEN; // personal access token, scope `send` (pm_…)
-const POLPO_USER =
-  process.env.POLPO_MAIL_USER ||
-  process.env.MAIL_FROM_EMAIL ||
-  "sekretariat@ceea.org.pl";
+// SMTP auth stays on the sekretariat mailbox (Polpo token); From may be the panel@ alias.
+const POLPO_USER = process.env.POLPO_MAIL_USER || "sekretariat@ceea.org.pl";
 const POLPO_FROM =
   process.env.POLPO_FROM_EMAIL ||
   process.env.MAIL_FROM_EMAIL ||
-  POLPO_USER;
+  "panel@ceea.org.pl";
 const POLPO_HOST = process.env.POLPO_SMTP_HOST || "mx.polpomail.com";
 const POLPO_PORT = Number(process.env.POLPO_SMTP_PORT || 587);
 const MAILERSEND_API_KEY = process.env.MAILERSEND_API_KEY;
@@ -32,7 +30,7 @@ async function getLogoBase64() {
   }
   return logoB64;
 }
-const FROM_EMAIL = process.env.MAIL_FROM_EMAIL || "sekretariat@ceea.org.pl";
+const FROM_EMAIL = process.env.MAIL_FROM_EMAIL || "panel@ceea.org.pl";
 const FROM_NAME = process.env.MAIL_FROM_NAME || "CEEA Panel";
 
 let polpoTransport = null;
