@@ -1,9 +1,7 @@
 // services/mailer.js — wysyłka maili z panelu admina
-// Strategia: Polpo Mail SMTP (primary) → MailerSend (fallback, free 100/mies.)
+// Jedyny transport: Polpo Mail SMTP (mx.polpomail.com).
 // API publiczne bez zmian: sendMail({to, subject, html, text}) + sendPasswordEmail
-//
-// Cutover: DNS może iść równolegle z deployem. Brak POLPO_MAIL_TOKEN / błąd SMTP
-// → MailerSend (mail działa bez Polpo DNS). Docs: https://polpomail.com/developers
+// Docs: https://polpomail.com/developers
 const nodemailer = require("nodemailer");
 
 const POLPO_TOKEN = process.env.POLPO_MAIL_TOKEN; // personal access token, scope `send` (pm_…)
@@ -17,7 +15,6 @@ const POLPO_FROM =
   POLPO_USER;
 const POLPO_HOST = process.env.POLPO_SMTP_HOST || "mx.polpomail.com";
 const POLPO_PORT = Number(process.env.POLPO_SMTP_PORT || 587);
-const MAILERSEND_API_KEY = process.env.MAILERSEND_API_KEY;
 
 // ── Logo (inline CID) – pobierane raz, cache'owane ──
 let logoB64 = null;
@@ -32,7 +29,6 @@ async function getLogoBase64() {
   }
   return logoB64;
 }
-const FROM_EMAIL = process.env.MAIL_FROM_EMAIL || "sekretariat@ceea.org.pl";
 const FROM_NAME = process.env.MAIL_FROM_NAME || "CEEA Panel";
 
 let polpoTransport = null;
@@ -78,42 +74,10 @@ async function sendViaPolpo({ to, toName, subject, html, text }) {
   });
 }
 
-// ── MailerSend (fallback — required for zero-downtime cutover) ──
-async function sendViaMailerSend({ to, toName, subject, html, text }) {
-  if (!MAILERSEND_API_KEY) throw new Error("Brak MAILERSEND_API_KEY");
-  const res = await fetch("https://api.mailersend.com/v1/email", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${MAILERSEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: { email: FROM_EMAIL, name: FROM_NAME },
-      to: [{ email: to, name: toName || to }],
-      reply_to: [{ email: FROM_EMAIL }],
-      subject,
-      html,
-      text,
-      ...(logoB64
-        ? { attachments: [{ content: logoB64, filename: "logo.png", disposition: "inline", id: "ceea-logo" }] }
-        : {}),
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`MailerSend ${res.status}: ${body}`);
-  }
-}
-
-// ── Główna funkcja: primary → fallback ──
+// ── Główna funkcja: wyłącznie Polpo Mail ──
 async function sendMail(payload) {
-  await getLogoBase64(); // logoB64 używane wewnątrz providerów
-  try {
-    return await sendViaPolpo(payload);
-  } catch (e) {
-    console.warn(`⚠️ Polpo Mail nie powiódł się (${e.message}) – fallback do MailerSend`);
-    return await sendViaMailerSend(payload);
-  }
+  await getLogoBase64(); // logoB64 używane wewnątrz sendViaPolpo
+  return sendViaPolpo(payload);
 }
 
 // ── Wysyłka przez szablon (treść MIESZKA W services/email/) ──
@@ -276,5 +240,4 @@ module.exports = {
   sendCourseRemovedEmail,
   sendAdminSetupEmail,
   sendViaPolpo,
-  sendViaMailerSend,
 };
