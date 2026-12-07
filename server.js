@@ -143,6 +143,12 @@ app.set("emailQueue", emailQueue);
 // ===== ROUTERY =====
 app.use("/api/auth", authRoutes);
 app.use(ADMIN_PREFIX, adminRoutes);
+// Internal: Cloud Run / silent Tpay → auto InPost shipment (x-admin-key)
+const platnosciRoutes = require("./routes/platnosci");
+app.post(
+  "/api/internal/book-orders/ensure-shipment",
+  platnosciRoutes.ensureShipmentHandler
+);
 // Public Gatsby endpoints (ceea.org.pl) — CORS + CORP override for cross-origin fetch/beacon
 app.options("/api/flags", siteCors);
 app.get("/api/flags", siteCors, flagsEndpoint);
