@@ -410,10 +410,17 @@ async function listKeys() {
     )
     .order("service", { ascending: true })
     .order("key_name", { ascending: true });
-  return (data || []).map((k) => ({
-    ...k,
-    masked: secrets.mask(k.value_enc ? secrets.decrypt(k.value_enc) : ""),
-  }));
+  return (data || []).map((k) => {
+    let masked = "••••••••";
+    if (k.value_enc && secrets.isConfigured()) {
+      try {
+        masked = secrets.mask(secrets.decrypt(k.value_enc));
+      } catch (e) {
+        masked = "••••••••";
+      }
+    }
+    return { ...k, masked };
+  });
 }
 
 router.post(

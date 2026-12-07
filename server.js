@@ -4,6 +4,7 @@ const path = require("path");
 const session = require("express-session");
 const cookieParser = require("cookie-parser");
 const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
 
 const supabase = require("./config/supabase");
 
@@ -21,6 +22,24 @@ const maintenanceGate = require("./middleware/maintenance");
 const { siteCors } = require("./middleware/siteCors");
 const { flagsEndpoint } = require("./routes/serwis");
 
+// H4 / C1: fail-fast outside development when security-critical env is missing.
+(function assertSecurityEnv() {
+  if (process.env.NODE_ENV === "development") return;
+  const secret = process.env.SESSION_SECRET || "";
+  if (secret.length < 32) {
+    console.error(
+      "❌ SESSION_SECRET missing or too short (min 32 chars). Refusing to start outside development."
+    );
+    process.exit(1);
+  }
+  if (!String(process.env.PANEL_URL || "").trim()) {
+    console.error(
+      "❌ PANEL_URL is required outside development (password-reset / 2FA setup links)."
+    );
+    process.exit(1);
+  }
+})();
+
 // ===== EXPRESS =====
 const app = express();
 app.set("trust proxy", 1);
@@ -28,14 +47,9 @@ app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
 // ===== NAGŁÓWKI BEZPIECZEŃSTWA (helmet) =====
-// CSP dopasowane do faktycznie używanych zasobów:
-//  - cdn.tailwindcss.com, cdn.jsdelivr.net (xlsx), cdn.quilljs.com — skrypty,
-//  - widget/upload-widget.cloudinary.com — widget uploadu,
-//  - fonts.googleapis.com / fonts.gstatic.com — czcionka Inter,
-//  - res.cloudinary.com — obrazki/media, api.cloudinary.com — upload z przeglądarki,
-//  - kdksdqfnfqoauphpippu.supabase.co — edge function formularza feedbacku.
-// 'unsafe-inline' w script/style jest WYMAGANE, dopóki używamy Tailwind Play CDN
-// i inline'owych <script> w widokach (audyt #11 — Tailwind lokalnie — to usprawni).
+// H3: Tailwind jest lokalnym buildem (/css/style.css) — usunięto CDN z CSP.
+// Residual: 'unsafe-inline' w scriptSrc / scriptSrcAttr / styleSrc nadal potrzebne
+// przez inline <script> i onclick/onsubmit w widokach EJS (pełne usunięcie = nonce + refactor UI).
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -45,7 +59,6 @@ app.use(
         scriptSrc: [
           "'self'",
           "'unsafe-inline'",
-          "https://cdn.tailwindcss.com",
           "https://cdn.jsdelivr.net",
           "https://cdn.quilljs.com",
           "https://widget.cloudinary.com",
@@ -55,8 +68,6 @@ app.use(
 
         // Panel używa inline'owych onclick/onsubmit.
         scriptSrcAttr: ["'unsafe-inline'"],
-
-        
 
         styleSrc: [
           "'self'",
@@ -150,20 +161,40 @@ app.post(
   platnosciRoutes.ensureShipmentHandler
 );
 // Public Gatsby endpoints (ceea.org.pl) — CORS + CORP override for cross-origin fetch/beacon
+const flagsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 app.options("/api/flags", siteCors);
-app.get("/api/flags", siteCors, flagsEndpoint);
+app.get("/api/flags", siteCors, flagsLimiter, flagsEndpoint);
 app.options("/api/track", siteCors);
 app.use(maintenanceGate);
 app.use("/", userRoutes);
-
-
-
 
 // ===== 404 =====
 app.use((req, res) => {
   res.status(404).render("error", {
     title: "404 — Nie znaleziono",
     message: "Strona nie istnieje lub została przeniesiona.",
+  });
+});
+
+// ===== M9: błędy — zawsze generyczna odpowiedź dla klienta =====
+app.use((err, req, res, _next) => {
+  console.error("[error]", err && err.stack ? err.stack : err);
+  if (res.headersSent) return;
+  const wantsJson =
+    req.xhr ||
+    (req.get("accept") || "").includes("application/json") ||
+    (req.path || "").startsWith("/api/");
+  if (wantsJson) {
+    return res.status(500).json({ error: "Internal server error" });
+  }
+  return res.status(500).render("error", {
+    title: "Błąd serwera",
+    message: "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.",
   });
 });
 

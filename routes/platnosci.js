@@ -9,7 +9,7 @@ const {
   sendOrderCanceledEmail,
   sendCourseRemovedEmail,
 } = require("../services/mailer");
-const { ADMIN_PREFIX, requireAdmin, adminOnly } = require("../middleware/auth");
+const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
 const CEEA_API = process.env.CEEA_API_URL;
 const CEEA_ADMIN_KEY = process.env.CEEA_ADMIN_KEY;
 const ORG_EMAIL = process.env.ORG_EMAIL || "sekretariat@ceea.org.pl";
@@ -847,7 +847,7 @@ router.post("/platnosci/ksiazki/:id/usun-przesylke", adminOnly, requireAdmin, as
 // Anuluj CAŁE zamówienie (klient się rozmyślił).
 // Jeśli istnieje przesyłka InPost — najpierw anulujemy ją; gdy InPost odmówi
 // (paczka już w drodze), cała operacja jest przerywana i zamówienie zostaje.
-router.post("/platnosci/ksiazki/:id/anuluj", adminOnly, requireAdmin, async (req, res) => {
+router.post("/platnosci/ksiazki/:id/anuluj", adminOnly, requireAdmin, superOnly, async (req, res) => {
   try {
     const { data: order, error } = await supabase
       .from("book_orders").select("*").eq("id", req.params.id).single();
@@ -915,11 +915,12 @@ router.get("/platnosci/ksiazki/:id/etykieta", adminOnly, requireAdmin, async (re
   }
 });
 
-// Oznacz jako zapłacone
+// Oznacz jako zapłacone (super admin — M3)
 router.post(
   "/platnosci/:id/zaplacono",
   adminOnly,
   requireAdmin,
+  superOnly,
   async (req, res) => {
     try {
       const { data: payment, error } = await supabase
@@ -976,6 +977,7 @@ router.post(
   "/platnosci/ksiazki/:id/zaplacono",
   adminOnly,
   requireAdmin,
+  superOnly,
   async (req, res) => {
     try {
       const { data: order, error } = await supabase

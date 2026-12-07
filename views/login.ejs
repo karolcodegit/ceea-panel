@@ -605,14 +605,12 @@
           const btn = document.getElementById("btn-email");
           setLoading(btn, true);
           try {
-            const data = await postJson("/login/sprawdz", { email });
+            await postJson("/login/sprawdz", { email });
             currentEmail = email;
-            if (data.status === "password") {
-              document.getElementById("password-email").textContent = email;
-              show("password");
-            } else {
-              goSent(email);
-            }
+            // L1: zawsze ten sam status z API — UI idzie na hasło;
+            // brak hasła / reset = przycisk „Wyślij nowe hasło”.
+            document.getElementById("password-email").textContent = email;
+            show("password");
           } catch {
             alert("Błąd połączenia. Spróbuj ponownie.");
           } finally {

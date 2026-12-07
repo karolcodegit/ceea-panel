@@ -70,9 +70,9 @@ async function initializeAdmins() {
       _plainCodes: backupCodes,
     });
 
-    console.log(`\n=== NOWY ADMIN: ${email} ===`);
-    console.log("Secret:", secret.base32);
-    console.log("Kody awaryjne (ZAPISZ!):"  , backupCodes.join(", "));
+    // L4: nigdy nie dumpować sekretu TOTP / kodów awaryjnych do konsoli.
+    // Konfiguracja 2FA wyłącznie przez jednorazowy link e-mail (services/admins.js).
+    console.log(`\n=== NOWY ADMIN: ${email} — setup 2FA tylko mailem (bez dumpów sekretu) ===`);
   }
 
   return admins;

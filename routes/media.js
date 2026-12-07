@@ -1,7 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const router = express.Router();
-const { requireAdmin, adminOnly } = require("../middleware/auth");
+const { requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
 
 // ═══════════════════════════════════════════════════════════════
 // ===== MEDIA — galeria Cloudinary w panelu =====
@@ -43,9 +43,18 @@ router.get("/api/media", adminOnly, requireAdmin, async (req, res) => {
     if (!CLOUD || !API_KEY || !API_SECRET) {
       return res.status(500).json({ error: "Brak CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET w env panelu." });
     }
-    const prefix = (req.query.folder || "").replace(/\/+$/, "");
+    // M8: ten sam allowlist co przy usuwaniu. Pusty folder = „Wszystkie” (filtr prefixów).
+    const rawFolder = String(req.query.folder || "").replace(/\/+$/, "");
+    if (
+      rawFolder &&
+      !ALLOWED_PREFIXES.some((p) => rawFolder === p || rawFolder.startsWith(p + "/"))
+    ) {
+      return res.status(400).json({ error: "Nieprawidłowy folder." });
+    }
+    const prefix = rawFolder;
     const max = Math.min(Number(req.query.max) || 50, 100);
-    let url = `https://api.cloudinary.com/v1_1/${CLOUD}/resources/image/upload?prefix=${encodeURIComponent(prefix)}&max_results=${max}&type=upload`;
+    let url = `https://api.cloudinary.com/v1_1/${CLOUD}/resources/image/upload?max_results=${max}&type=upload`;
+    if (prefix) url += `&prefix=${encodeURIComponent(prefix)}`;
     if (req.query.next_cursor) url += `&next_cursor=${encodeURIComponent(req.query.next_cursor)}`;
 
     const r = await fetch(url, {
@@ -56,17 +65,21 @@ router.get("/api/media", adminOnly, requireAdmin, async (req, res) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return res.status(r.status).json({ error: j.error?.message || "Cloudinary Admin API error" });
 
+    const allowed = (x) =>
+      ALLOWED_PREFIXES.some((p) => x.public_id === p || x.public_id.startsWith(p + "/"));
+    const resources = (j.resources || []).filter(allowed).map((x) => ({
+      public_id: x.public_id,
+      url: x.secure_url,
+      thumb: x.secure_url.replace("/upload/", "/upload/w_400,h_300,c_fit/"),
+      bytes: x.bytes,
+      width: x.width,
+      height: x.height,
+      created_at: x.created_at,
+      folder: x.folder || "",
+    }));
+
     res.json({
-      resources: (j.resources || []).map(x => ({
-        public_id: x.public_id,
-        url: x.secure_url,
-        thumb: x.secure_url.replace("/upload/", "/upload/w_400,h_300,c_fit/"),
-        bytes: x.bytes,
-        width: x.width,
-        height: x.height,
-        created_at: x.created_at,
-        folder: x.folder || "",
-      })),
+      resources,
       next_cursor: j.next_cursor || null,
     });
   } catch (err) {
@@ -123,8 +136,8 @@ router.get("/api/media/sign", adminOnly, requireAdmin, async (req, res) => {
   }
 });
 
-// ── API: test integracji (realny ping do Admin API) ──
-router.get("/api/media/test", adminOnly, requireAdmin, async (req, res) => {
+// ── API: test integracji (realny ping do Admin API) — tylko super admin (L5) ──
+router.get("/api/media/test", adminOnly, requireAdmin, superOnly, async (req, res) => {
   const checks = {
     cloudName: !!CLOUD,
     uploadPreset: !!PRESET,

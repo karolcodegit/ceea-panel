@@ -21,7 +21,11 @@ const COOKIE_NAME = "csrfToken";
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60 * 1000; // 30 dni, jak sesja
 
 function secret() {
-  return process.env.SESSION_SECRET || "ceea-csrf-dev-secret";
+  const s = process.env.SESSION_SECRET;
+  if (s && s.length >= 16) return s;
+  // Dev-only fallback — production / non-dev boot refuses missing SESSION_SECRET.
+  if (process.env.NODE_ENV === "development") return "ceea-csrf-dev-secret";
+  throw new Error("SESSION_SECRET is missing or too short (min 16 chars)");
 }
 
 function sign(token) {
@@ -85,10 +89,10 @@ function csrfProtect(req, res, next) {
   if (SAFE_METHODS.has(req.method)) return next();
   if (EXEMPT_PATHS.has(req.path)) return next();
 
+  // L2: tylko body / nagłówek — nie query (Referer leak).
   const sent =
     (req.body && req.body._csrf) ||
-    req.get("x-csrf-token") ||
-    req.query._csrf;
+    req.get("x-csrf-token");
 
   if (sent && req.csrfTokenValue && safeEq(sent, req.csrfTokenValue)) {
     return next();
