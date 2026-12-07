@@ -134,7 +134,11 @@ async function generateInvoicePDF(supabase, invoiceId) {
 
   const html = invoiceTemplate(inv, null, user?.email);
 
-  const browser = await puppeteer.launch({ headless: "new", args: ["--no-sandbox"] });
+  // M6: sandbox on by default; set PUPPETEER_NO_SANDBOX=1 only on hosts that require it.
+  // Residual: HTML is escaped + all network aborted (request interception below).
+  const launchArgs =
+    process.env.PUPPETEER_NO_SANDBOX === "1" ? ["--no-sandbox"] : [];
+  const browser = await puppeteer.launch({ headless: "new", args: launchArgs });
   try {
     const page = await browser.newPage();
 

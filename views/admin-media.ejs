@@ -13,7 +13,7 @@
         <% if (!cloudName || !uploadPreset) { %>
           <div class="mb-4 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 rounded-xl text-sm">
             <strong>Brak CLOUDINARY_CLOUD_NAME lub CLOUDINARY_UPLOAD_PRESET w env panelu.</strong><br>
-            Uzupełnij zmienne w Northflank (ENV) i zrestartuj usługę. Preset musi być typu <em>unsigned</em>.
+            Uzupełnij zmienne w Northflank (ENV) i zrestartuj usługę. Prefer a folder/format/size-restricted preset (or signed uploads); unsigned preset names are residual risk if leaked.
           </div>
         <% } %>
         <% if (cloudName && uploadPreset && !hasAdminApi) { %>

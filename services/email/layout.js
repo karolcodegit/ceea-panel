@@ -21,10 +21,30 @@ const year = () => new Date().getFullYear();
 
 const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+const escAttr = (v) =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+// L6: tylko http(s) + escapowanie atrybutu (blokada javascript: / łamania href).
+function safeHref(url) {
+  const raw = String(url ?? "").trim();
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return ORG.panel;
+    return escAttr(u.toString());
+  } catch {
+    return escAttr(ORG.panel);
+  }
+}
+
 const button = (label, url) => `
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:28px 0">
     <tr><td align="center">
-      <a href="${url}" target="_blank"
+      <a href="${safeHref(url)}" target="_blank"
          style="display:inline-block;background:#dc2626;color:#ffffff;text-decoration:none;
                 font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:15px;
                 padding:14px 36px;border-radius:10px;mso-padding-alt:0">
