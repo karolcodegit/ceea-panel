@@ -72,7 +72,12 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 //  - /api/track — publiczny beacon analityczny wysyłany przez sendBeacon(),
 //    który nie może ustawić nagłówków; endpoint nie zmienia danych użytkownika
 //    i nie jest powiązany z sesją admina.
-const EXEMPT_PATHS = new Set(["/api/track"]);
+//  - /api/internal/book-orders/ensure-shipment — Cloud Run / silent Tpay
+//    (auth: x-admin-key = CEEA_ADMIN_KEY, bez sesji przeglądarki).
+const EXEMPT_PATHS = new Set([
+  "/api/track",
+  "/api/internal/book-orders/ensure-shipment",
+]);
 
 // Weryfikuje token przy żądaniach zmieniających stan.
 // Montować PO parserach body (express.urlencoded / express.json).
