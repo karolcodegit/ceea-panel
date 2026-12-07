@@ -512,6 +512,51 @@ const TRANSACTIONAL_TEMPLATES = {
     },
   },
 
+  // ── Etykieta InPost gotowa — mail do sekretariatu (NIE do klienta) ──
+  label_ready: {
+    key: "label_ready",
+    name: "Etykieta InPost gotowa",
+    description:
+      "Krótki mail wewnętrzny do sekretariatu po utworzeniu przesyłki / etykiety InPost.",
+    icon: "🏷️",
+    transactional: true,
+    fields: [
+      { key: "heading", label: "Nagłówek", type: "text" },
+      { key: "intro", label: "Wstęp", type: "textarea", rows: 2 },
+    ],
+    defaults() {
+      return {
+        subject: "Etykieta InPost gotowa — zamówienie do spakowania",
+        preheader: "Przesyłka utworzona — pobierz etykietę i spakuj paczkę.",
+        values: {
+          heading: "Etykieta gotowa",
+          intro:
+            "przesyłka InPost została utworzona. Pobierz etykietę PDF, spakuj zamówienie i oznacz je jako „Wysłane” w panelu — dopiero wtedy klient dostanie mail z trackingiem.",
+        },
+      };
+    },
+    render({ subject, preheader, values, recipient }) {
+      const content = [
+        greeting(recipient),
+        `<p>${nl2br(values.intro)}</p>`,
+        detailsBox([
+          ["Zamówienie", values.orderNumber],
+          ["Numer śledzenia", values.trackingNumber],
+          ["Status InPost", values.inpostStatus],
+        ]),
+        ctaButton("Otwórz w panelu", values.panelUrl),
+        CLOSING,
+      ].join("\n");
+
+      const { html } = renderEmail({
+        preheader,
+        title: values.heading,
+        content,
+      });
+      return { subject, preheader, html, text: htmlToText(html) };
+    },
+  },
+
   // ── Zamówienie książek WYSŁANE (osobna akcja w panelu) ──
   shipment_sent: {
     key: "shipment_sent",

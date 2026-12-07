@@ -41,6 +41,9 @@ const ALIASES = {
   wlasne: "custom",
   "własne": "custom",
   // ── Transakcyjne (systemowe — wywoływane z mailer.js) ──
+  label_ready: "label_ready",
+  "label-ready": "label_ready",
+  etykieta: "label_ready",
   shipment_sent: "shipment_sent",
   "shipment-sent": "shipment_sent",
   wysylka: "shipment_sent",

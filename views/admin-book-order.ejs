@@ -182,22 +182,31 @@
                     <p class="font-medium text-gray-900 dark:text-white"><%= new Date(order.shipped_at).toLocaleString('pl-PL') %></p></div>
                   <% } %>
 
+                  <% if (isPaid) { %>
+                    <div class="p-3 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 rounded-xl text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
+                      <p class="font-semibold mb-2">Checklista wysyłki</p>
+                      <ol class="list-decimal pl-4 space-y-1.5">
+                        <li><span class="font-medium">Etykieta</span> — pobierz PDF i naklej na paczkę.</li>
+                        <li><span class="font-medium">Pakuj</span> — sprawdź stan magazynowy i spakuj zamówienie.</li>
+                        <li><span class="font-medium">Wysłane</span> — dopiero potem kliknij poniżej (mail do klienta z trackingiem).</li>
+                      </ol>
+                    </div>
+                  <% } %>
+
                   <a href="<%= adminPrefix %>/platnosci/ksiazki/<%= order.id %>/etykieta" target="_blank"
-                     class="btn btn-sm btn-neutral w-full">🖨 Pobierz etykietę PDF</a>
+                     class="btn btn-sm btn-neutral w-full">1. Pobierz etykietę PDF</a>
                   <% if (order.tracking_number) { %>
                     <a href="https://inpost.pl/sledzenie-przesylek?number=<%= order.tracking_number %>" target="_blank" rel="noopener"
                        class="btn btn-sm btn-neutral w-full">Śledzenie ↗</a>
                   <% } %>
 
                   <% if (isPaid) { %>
-                    <div class="p-3 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 rounded-xl text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
-                      📦 Przesyłka utworzona — zamówienie czeka na wysyłkę. Sprawdź stan magazynowy, spakuj paczkę i kliknij „Wysłane”. Klient dostanie maila dopiero po tym kliknięciu.
-                    </div>
+                    <p class="text-xs text-gray-500 dark:text-slate-400 text-center">2. Spakuj paczkę ręcznie</p>
                     <form method="POST" action="<%= adminPrefix %>/platnosci/ksiazki/<%= order.id %>/wyslano"
-                          onsubmit="return confirm('Oznaczyć zamówienie jako WYSŁANE? Klient otrzyma mail z potwierdzeniem wysyłki i numerem śledzenia.')">
+                          onsubmit="return confirm('Oznaczyć zamówienie jako WYSŁANE?\n\nUpewnij się, że etykieta jest naklejona i paczka spakowana.\nKlient otrzyma mail z potwierdzeniem wysyłki i numerem śledzenia.')">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                       <input type="hidden" name="back" value="order">
-                      <button type="submit" class="btn btn-sm btn-primary w-full">📮 Wysłane — powiadom klienta</button>
+                      <button type="submit" class="btn btn-sm btn-primary w-full">3. Wysłane — powiadom klienta</button>
                     </form>
                   <% } %>
 

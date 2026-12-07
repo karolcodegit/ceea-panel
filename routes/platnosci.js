@@ -3,6 +3,7 @@ const router = express.Router();
 const supabase = require("../config/supabase");
 const inpost = require("../services/inpost");
 const {
+  sendLabelReadyEmail,
   sendShipmentCanceledEmail,
   sendShipmentSentEmail,
   sendOrderCanceledEmail,
@@ -11,6 +12,8 @@ const {
 const { ADMIN_PREFIX, requireAdmin, adminOnly } = require("../middleware/auth");
 const CEEA_API = process.env.CEEA_API_URL;
 const CEEA_ADMIN_KEY = process.env.CEEA_ADMIN_KEY;
+const ORG_EMAIL = process.env.ORG_EMAIL || "sekretariat@ceea.org.pl";
+const PANEL_URL = process.env.PANEL_URL || "https://panel.ceea.org.pl";
 
 const {
   generateInvoiceNumber,
@@ -148,6 +151,94 @@ async function trySendMail(label, fn) {
   } catch (e) {
     console.error(`[platnosci] mail „${label}” nie wyszedł:`, e.message);
     return false;
+  }
+}
+
+// Krótki mail do sekretariatu / ORG_EMAIL po utworzeniu etykiety (NIE do klienta).
+async function notifyLabelReady(order, shipment) {
+  const tracking =
+    (shipment && shipment.trackingNumber) || order.tracking_number || "";
+  const status =
+    (shipment && shipment.status) || order.inpost_status || "";
+  return trySendMail("etykieta gotowa (sekretariat)", () =>
+    sendLabelReadyEmail(ORG_EMAIL, order, {
+      trackingNumber: tracking ? String(tracking) : "",
+      inpostStatus: status || "",
+      panelUrl: `${PANEL_URL}${ADMIN_PREFIX}/platnosci/ksiazki/${order.id}`,
+    })
+  );
+}
+
+// Wspólna ścieżka: autoCreateShipment + waitUntilLabelReady + mail do sekretariatu.
+// Używana przez „Zapłacono” i przez POST /api/internal/book-orders/ensure-shipment (Tpay / Cloud Run).
+async function ensureShipmentAfterPaid(order) {
+  const auto = await autoCreateShipment(order);
+  if (auto.shipment) {
+    await notifyLabelReady(order, auto.shipment);
+  }
+  return auto;
+}
+
+function shipMsgFromAuto(auto) {
+  if (auto.shipment) {
+    return auto.shipment.trackingNumber
+      ? ` Przesyłka InPost utworzona (nr ${auto.shipment.trackingNumber}) — etykieta PDF dostępna w szczegółach. Po spakowaniu kliknij „Wysłane”.`
+      : " Przesyłka InPost utworzona — etykieta PDF w szczegółach (numer śledzenia może dojść za chwilę). Po spakowaniu kliknij „Wysłane”.";
+  }
+  if (auto.skipped === "exists") {
+    return " Przesyłka InPost już istnieje dla tego zamówienia.";
+  }
+  if (auto.skipped === "no-config") {
+    return " UWAGA: brak INPOST_API_TOKEN / INPOST_ORG_ID — przesyłki nie utworzono. Uzupełnij env i utwórz przesyłkę ręcznie ze szczegółów.";
+  }
+  if (auto.skipped === "other-delivery") {
+    return " Nietypowa metoda dostawy — przesyłkę utwórz ręcznie w Managerze InPost.";
+  }
+  return "";
+}
+
+// Endpoint wewnętrzny dla Cloud Run / silent Tpay: po ustawieniu statusu paid
+// wywołaj ten sam ensureShipmentAfterPaid co przy „Zapłacono” w panelu.
+// Auth: nagłówek x-admin-key = CEEA_ADMIN_KEY. CSRF exempt (patrz middleware/csrf.js).
+async function ensureShipmentHandler(req, res) {
+  try {
+    const key = req.get("x-admin-key") || "";
+    if (!CEEA_ADMIN_KEY || key !== CEEA_ADMIN_KEY) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const orderId = req.body?.orderId || req.body?.id || null;
+    const orderNumber = req.body?.orderNumber || null;
+    if (!orderId && !orderNumber) {
+      return res.status(400).json({ error: "Podaj orderId albo orderNumber" });
+    }
+
+    let q = supabase.from("book_orders").select("*");
+    if (orderId) q = q.eq("id", orderId);
+    else q = q.eq("order_number", orderNumber);
+    const { data: order, error } = await q.maybeSingle();
+    if (error) throw error;
+    if (!order) return res.status(404).json({ error: "Nie znaleziono zamówienia" });
+    if (order.status !== "paid" && order.status !== "shipped") {
+      return res.status(409).json({
+        error: `Zamówienie ma status „${order.status}” — oczekiwano paid`,
+        status: order.status,
+      });
+    }
+
+    const auto = await ensureShipmentAfterPaid(order);
+    return res.json({
+      ok: true,
+      orderId: order.id,
+      orderNumber: order.order_number,
+      skipped: auto.skipped || null,
+      shipmentId: auto.shipment?.id || shipmentIdOf(order) || null,
+      trackingNumber:
+        auto.shipment?.trackingNumber || order.tracking_number || null,
+    });
+  } catch (err) {
+    console.error("[ensure-shipment]", err.message);
+    return res.status(500).json({ error: err.message || "Błąd ensure-shipment" });
   }
 }
 
@@ -674,9 +765,11 @@ router.post("/platnosci/ksiazki/:id/wyslij", adminOnly, requireAdmin, async (req
       console.error("[ksiazki/wyslij] waitUntilLabelReady:", e.message);
     }
 
+    await notifyLabelReady(order, shipment);
+
     const trackInfo = shipment.trackingNumber ? ` Numer: ${shipment.trackingNumber}.` : "";
     res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${order.id}?success=` +
-      encodeURIComponent(`Utworzono przesyłkę InPost (ID ${shipment.id}).${trackInfo} Etykieta PDF jest w szczegółach. Zamówienie pozostaje „Opłacone” — po spakowaniu kliknij „Wysłane”.`));
+      encodeURIComponent(`Utworzono przesyłkę InPost (ID ${shipment.id}).${trackInfo} Etykieta PDF jest w szczegółach; sekretariat dostał mail. Zamówienie pozostaje „Opłacone” — checklista: etykieta → pakuj → Wysłane.`));
   } catch (err) {
     res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${req.params.id}?error=` + encodeURIComponent(err.message));
   }
@@ -916,20 +1009,11 @@ router.post(
       // Auto-przesyłka po zaksięgowaniu. Błąd InPost NIE cofa płatności —
       // dokłada tylko ostrzeżenie do komunikatu (przesyłkę utworzysz ręcznie).
       // Zamówienie ZOSTAJE „Opłacone" — osobna akcja „Wysłane" kończy proces.
+      // Mail „etykieta gotowa” idzie do sekretariatu (ensureShipmentAfterPaid).
       let shipMsg = "";
       try {
-        const auto = await autoCreateShipment(order);
-        if (auto.shipment) {
-          shipMsg = auto.shipment.trackingNumber
-            ? ` Przesyłka InPost utworzona (nr ${auto.shipment.trackingNumber}) — etykieta PDF dostępna w szczegółach. Po spakowaniu kliknij „Wysłane”.`
-            : " Przesyłka InPost utworzona — etykieta PDF w szczegółach (numer śledzenia może dojść za chwilę). Po spakowaniu kliknij „Wysłane”.";
-        } else if (auto.skipped === "exists") {
-          shipMsg = " Przesyłka InPost już istnieje dla tego zamówienia.";
-        } else if (auto.skipped === "no-config") {
-          shipMsg = " UWAGA: brak INPOST_API_TOKEN / INPOST_ORG_ID — przesyłki nie utworzono. Uzupełnij env i utwórz przesyłkę ręcznie ze szczegółów.";
-        } else if (auto.skipped === "other-delivery") {
-          shipMsg = " Nietypowa metoda dostawy — przesyłkę utwórz ręcznie w Managerze InPost.";
-        }
+        const auto = await ensureShipmentAfterPaid(order);
+        shipMsg = shipMsgFromAuto(auto);
       } catch (e) {
         console.error("[ksiazki/zaplacono] auto-przesyłka:", e.message);
         shipMsg = " UWAGA: nie utworzono przesyłki (" + e.message + ") — utwórz ją ręcznie ze szczegółów zamówienia.";
@@ -1066,4 +1150,5 @@ router.post("/platnosci/kursy/:id/edytuj", adminOnly, requireAdmin, async (req, 
   }
 });
 
+router.ensureShipmentHandler = ensureShipmentHandler;
 module.exports = router;

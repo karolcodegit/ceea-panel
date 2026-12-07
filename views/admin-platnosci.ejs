@@ -757,19 +757,30 @@
                      confirm: 'Oznaczyć zamówienie jako opłacone? Klient otrzyma mail z potwierdzeniem płatności, a przesyłka InPost utworzy się automatycznie.\n\nZamówienie pozostanie „Opłacone” do czasu kliknięcia „Wysłane”.',
                      confirmOk: 'Tak, zaksięguj',
                    });
-                   // Wysyłka to OSOBNA akcja — po sprawdzeniu stanu magazynowego.
-                   // Dopiero ona zmienia status na „Wysłane" i wysyła maila do klienta.
-                   if (o.status === 'paid') actions.push({
-                     label: 'Wysłane', primary: true,
-                     formAction: `<%= adminPrefix %>/platnosci/ksiazki/${o.id}/wyslano`,
-                     confirm: 'Oznaczyć zamówienie jako WYSŁANE?\n\nKlient otrzyma mail z potwierdzeniem wysyłki' + ((o.tracking_number || o.inpost_shipment_id) ? ' i numerem śledzenia.' : '.\n\nUWAGA: to zamówienie nie ma jeszcze przesyłki InPost — utwórz ją ze szczegółów zamówienia.'),
-                     confirmOk: 'Tak, wysłane',
-                   });
+                   // Checklista: etykieta → pakuj → Wysłane. Bez auto-shipped.
+                   // „Wysłane” dopiero gdy jest przesyłka (bezpieczniej niż mail bez etykiety).
+                   const hasShip = !!(o.tracking_number || o.inpost_shipment_id);
+                   if (o.status === 'paid' && hasShip) {
+                     actions.push({
+                       label: 'Etykieta PDF', href: `<%= adminPrefix %>/platnosci/ksiazki/${o.id}/etykieta`,
+                     });
+                     actions.push({
+                       label: 'Wysłane', primary: true,
+                       formAction: `<%= adminPrefix %>/platnosci/ksiazki/${o.id}/wyslano`,
+                       confirm: 'Checklista: etykieta naklejona i paczka spakowana?\n\nOznaczyć jako WYSŁANE? Klient otrzyma mail z trackingiem.',
+                       confirmOk: 'Tak, wysłane',
+                     });
+                   } else if (o.status === 'paid' && !hasShip) {
+                     actions.push({
+                       label: 'Utwórz etykietę', primary: true,
+                       href: `<%= adminPrefix %>/platnosci/ksiazki/${o.id}`,
+                     });
+                   }
                    actions.push({ label: 'Szczegóły', href: `<%= adminPrefix %>/platnosci/ksiazki/${o.id}` });
                    if (o.resume_url) actions.push({ label: 'Podgląd ↗', href: o.resume_url });
                    if (o.invoices) actions.push({ label: 'Faktura PDF', href: `<%= adminPrefix %>/platnosci/faktura/${o.invoices.id}/pdf` });
                    else if (o.status !== 'canceled') actions.push({ label: 'Wystaw fakturę', onclick: `openBookInvoiceModal('${String(o.id).replace(/[^0-9a-fA-F-]/g, '')}')` });
-                   if (o.tracking_number || o.inpost_shipment_id) actions.push({
+                   if (hasShip && o.status !== 'paid') actions.push({
                      label: 'Etykieta PDF', href: `<%= adminPrefix %>/platnosci/ksiazki/${o.id}/etykieta`,
                    });
                    if (o.tracking_number || o.inpost_shipment_id) actions.push({
