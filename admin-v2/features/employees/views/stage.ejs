@@ -1,0 +1,95 @@
+<section class="v2-module" aria-label="Pracownicy">
+  <header class="v2-module-header">
+    <div><p class="v2-kicker">Zespół · dane kontaktowe</p><h1>Pracownicy</h1><p>Lista pracowników organizacji.</p></div>
+    <button type="button" class="v2-button v2-button-primary" onclick="openEmployeeModal()">+ Dodaj pracownika</button>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <form class="v2-filter-bar" method="GET" action="<%= modulePrefix %>/pracownicy">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Szukaj pracownika…" />
+    <select name="status" aria-label="Status">
+      <% [['all','Wszyscy'],['active','Aktywni'],['inactive','Ukryci']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.status || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <button class="v2-button v2-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <section class="v2-panel v2-table-panel">
+    <div class="v2-panel-title"><h2>Lista pracowników</h2><span><%= employees.length %> osób</span></div>
+    <% if (!employees.length) { %><p class="v2-empty-copy">Brak pracowników dla wybranych filtrów.</p><% } else { %>
+      <div class="v2-table-wrap"><table>
+        <thead><tr><th>#</th><th>Imię i nazwisko</th><th>Stopień / rola</th><th>Kontakt</th><th>Status</th><th>Akcje</th></tr></thead>
+        <tbody>
+          <% employees.forEach(function (employee) { %>
+            <tr>
+              <td><%= employee.sort_order %></td>
+              <td><strong><%= [employee.name, employee.surname].filter(Boolean).join(' ') %></strong><small><%= employee.email || '' %></small></td>
+              <td><%= [employee.degree, employee.role].filter(Boolean).join(' · ') %></td>
+              <td><%= [employee.phone, employee.second_phone].filter(Boolean).join(' / ') %></td>
+              <td><span class="v2-status <%= employee.is_active ? 'is-ok' : '' %>"><%= employee.is_active ? 'aktywny' : 'ukryty' %></span></td>
+              <td>
+                <div class="v2-sponsor-actions">
+                  <button type="button" class="v2-button" onclick='openEmployeeModal(<%- JSON.stringify(employee.id) %>)'>Edytuj</button>
+                  <form method="POST" action="<%= modulePrefix %>/pracownicy/<%= employee.id %>/usun" onsubmit="return confirm('Usunąć tego pracownika?')">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <button type="submit" class="v2-button is-danger">Usuń</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>
+
+<div id="employeeModal" class="v2-preview-modal hidden">
+  <div class="v2-preview-backdrop" onclick="closeEmployeeModal()"></div>
+  <div class="v2-preview-dialog v2-sponsor-dialog">
+    <div class="v2-preview-head"><strong id="modalTitle">Dodaj pracownika</strong><button type="button" class="v2-button" onclick="closeEmployeeModal()">✕</button></div>
+    <form method="POST" action="<%= modulePrefix %>/pracownicy" class="v2-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="id" id="fId" />
+      <label>Imię *<input type="text" name="name" id="fName" required /></label>
+      <label>Nazwisko *<input type="text" name="surname" id="fSurname" required /></label>
+      <label>Stopień / tytuł<input type="text" name="degree" id="fDegree" /></label>
+      <label>Rola<input type="text" name="role" id="fRole" value="Administracja" /></label>
+      <label>Telefon<input type="text" name="phone" id="fPhone" /></label>
+      <label>Drugi telefon<input type="text" name="second_phone" id="fSecondPhone" /></label>
+      <label>Email<input type="email" name="email" id="fEmail" /></label>
+      <label>Kolejność<input type="number" name="sort_order" id="fSortOrder" min="0" value="0" /></label>
+      <label class="v2-checkbox"><input type="checkbox" name="is_active" id="fActiveModal" value="1" checked /> Aktywny</label>
+      <button type="submit" class="v2-button v2-button-primary">Zapisz</button>
+    </form>
+  </div>
+</div>
+
+<script>
+  const DATA = <%- JSON.stringify(employees) %>;
+  function openEmployeeModal(id) {
+    const form = document.querySelector('#employeeModal form');
+    form.reset();
+    document.getElementById('fId').value = '';
+    document.getElementById('fActiveModal').checked = true;
+    if (id) {
+      const employee = DATA.find((item) => item.id === id);
+      if (employee) {
+        document.getElementById('modalTitle').textContent = 'Edytuj pracownika';
+        document.getElementById('fId').value = employee.id;
+        document.getElementById('fName').value = employee.name || '';
+        document.getElementById('fSurname').value = employee.surname || '';
+        document.getElementById('fDegree').value = employee.degree || '';
+        document.getElementById('fRole').value = employee.role || 'Administracja';
+        document.getElementById('fPhone').value = employee.phone || '';
+        document.getElementById('fSecondPhone').value = employee.second_phone || '';
+        document.getElementById('fEmail').value = employee.email || '';
+        document.getElementById('fSortOrder').value = employee.sort_order ?? 0;
+        document.getElementById('fActiveModal').checked = !!employee.is_active;
+      }
+    } else document.getElementById('modalTitle').textContent = 'Dodaj pracownika';
+    document.getElementById('employeeModal').classList.remove('hidden');
+  }
+  function closeEmployeeModal() { document.getElementById('employeeModal').classList.add('hidden'); }
+</script>
