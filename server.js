@@ -153,6 +153,13 @@ app.set("emailQueue", emailQueue);
 
 // ===== ROUTERY =====
 app.use("/api/auth", authRoutes);
+// Admin-v2 under ADMIN_PREFIX (before legacy), so root stays the user panel.
+app.use("/v2/assets", express.static(path.join(__dirname, "admin-v2")));
+app.use("/v2", (req, res) => {
+  const target = req.path === "/" ? `${ADMIN_PREFIX}/pulpit` : `${ADMIN_PREFIX}${req.url}`;
+  res.redirect(target);
+});
+app.use(ADMIN_PREFIX, require("./routes/admin-v2"));
 app.use(ADMIN_PREFIX, adminRoutes);
 // Internal: Cloud Run / silent Tpay → auto InPost shipment (x-admin-key)
 const platnosciRoutes = require("./routes/platnosci");

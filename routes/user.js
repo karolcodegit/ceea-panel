@@ -21,6 +21,48 @@ const RESET_TOKEN_TTL = 60 * 60 * 1000;
 const hashResetToken = (t) =>
   crypto.createHash("sha256").update(String(t)).digest("hex");
 
+// Konto uczestnika: opłacony kurs, aktywny zapis albo dowolna płatność
+// (w tym awaiting_transfer — rejestracja bez nadanego hasła).
+async function participantCanSetPassword(userId) {
+  const [{ data: paid, error: payErr }, { data: enrollment, error: enrErr }, { data: payment, error: anyPayErr }] =
+    await Promise.all([
+      supabase.from("payments").select("id").eq("user_id", userId).eq("status", "paid").limit(1).maybeSingle(),
+      supabase.from("enrollments").select("id").eq("user_id", userId).eq("status", "active").limit(1).maybeSingle(),
+      supabase.from("payments").select("id").eq("user_id", userId).limit(1).maybeSingle(),
+    ]);
+  if (payErr) console.error("sprawdz/payments:", payErr);
+  if (enrErr) console.error("sprawdz/enrollments:", enrErr);
+  if (anyPayErr) console.error("sprawdz/any-payment:", anyPayErr);
+  return !!(paid || enrollment || payment);
+}
+
+async function issuePasswordReset(user) {
+  const resetToken = crypto.randomBytes(32).toString("hex");
+  const { error: updErr } = await supabase
+    .from("users")
+    .update({
+      reset_token_hash: hashResetToken(resetToken),
+      reset_token_expires: new Date(Date.now() + RESET_TOKEN_TTL).toISOString(),
+    })
+    .eq("id", user.id);
+
+  if (updErr) {
+    console.error("sprawdz/update:", updErr);
+    return false;
+  }
+
+  const resetLink = absoluteUrl(
+    `/reset-hasla?token=${resetToken}&email=${encodeURIComponent(user.email)}`
+  );
+  try {
+    await sendPasswordResetEmail(user.email, { resetLink, firstName: user.name });
+    console.log("mail/reset: sent");
+  } catch (mailErr) {
+    console.error("mail/reset:", mailErr.message);
+  }
+  return true;
+}
+
 async function findUserByResetToken(email, token) {
   if (!email || !token) return null;
   const { data: user, error } = await supabase
@@ -464,11 +506,12 @@ router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
   const email = (req.body.email || "").toLowerCase().trim();
   const reset = req.body.reset === true;
 
-  // L1: zawsze ten sam status — UI zawsze idzie na krok hasła;
-  // reset/link wysyłamy tylko przy jawnym reset:true (bez enumeracji kont).
-  const ok = () => res.json({ status: "ok" });
+  // Nieznany / bez konta: ten sam ekran hasła co przy istniejącym haśle.
+  // Pusty hash przy zapisie/płatności: setup (status sent) + link mailem.
+  const password = () => res.json({ status: "password" });
+  const sent = () => res.json({ status: "sent" });
 
-  if (!email) return ok();
+  if (!email) return password();
 
   try {
     const { data: user, error: userErr } = await supabase
@@ -478,52 +521,20 @@ router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
       .maybeSingle();
 
     if (userErr) console.error("sprawdz/users:", userErr);
-    if (!user) return ok();
+    if (!user) return reset ? sent() : password();
 
-    // Dostęp = OPŁACONA płatność (nowy model; enrollments = stary kurs)
-    const { data: paidPayment, error: payErr } = await supabase
-      .from("payments")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("status", "paid")
-      .limit(1)
-      .maybeSingle();
+    const canSet = await participantCanSetPassword(user.id);
+    if (!canSet) return reset ? sent() : password();
 
-    if (payErr) console.error("sprawdz/payments:", payErr);
-    if (!paidPayment) return ok();
+    const needsSetup = !user.password_hash;
+    if (!needsSetup && !reset) return password();
 
-    // Bez resetu: nic nie wysyłamy (jednolita odpowiedź).
-    if (!reset) return ok();
-
-    // Reset — jednorazowy LINK do ustawienia hasła (audyt #7).
-    const resetToken = crypto.randomBytes(32).toString("hex");
-
-    const { error: updErr } = await supabase
-      .from("users")
-      .update({
-        reset_token_hash: hashResetToken(resetToken),
-        reset_token_expires: new Date(Date.now() + RESET_TOKEN_TTL).toISOString(),
-      })
-      .eq("id", user.id);
-
-    if (updErr) {
-      console.error("sprawdz/update:", updErr);
-      return ok();
-    }
-
-    const resetLink = absoluteUrl(
-      `/reset-hasla?token=${resetToken}&email=${encodeURIComponent(user.email)}`
-    );
-    try {
-      await sendPasswordResetEmail(user.email, { resetLink, firstName: user.name });
-    } catch (mailErr) {
-      console.error("mail/reset:", mailErr.message);
-    }
-
-    return ok();
+    // Pierwsze hasło albo reset — jednorazowy LINK (audyt #7).
+    await issuePasswordReset(user);
+    return sent();
   } catch (err) {
     console.error("sprawdz:", err);
-    return ok();
+    return reset ? sent() : password();
   }
 });
 

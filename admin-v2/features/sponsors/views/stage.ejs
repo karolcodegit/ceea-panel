@@ -1,0 +1,118 @@
+<section class="v2-module" aria-label="Sponsorzy">
+  <% const exportQuery = new URLSearchParams(query).toString(); %>
+  <header class="v2-module-header">
+    <div><p class="v2-kicker">Partnerzy · widoczność</p><h1>Sponsorzy</h1><p>Loga, kolejność i status publikacji.</p></div>
+    <div class="v2-export-actions">
+      <a class="v2-button" href="<%= modulePrefix %>/sponsorzy/export.csv<%= exportQuery ? '?' + exportQuery : '' %>">CSV</a>
+      <a class="v2-button" href="<%= modulePrefix %>/sponsorzy/export.json<%= exportQuery ? '?' + exportQuery : '' %>">JSON</a>
+      <button type="button" class="v2-button" id="exportXlsx">Excel (.xlsx)</button>
+      <button type="button" class="v2-button v2-button-primary" onclick="openSponsorModal()">+ Dodaj sponsora</button>
+    </div>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <form class="v2-filter-bar" method="GET" action="<%= modulePrefix %>/sponsorzy">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Szukaj sponsora…" />
+    <select name="status" aria-label="Status">
+      <% [['all','Wszyscy'],['active','Aktywni'],['inactive','Ukryci']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.status || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <button class="v2-button v2-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <section class="v2-panel v2-table-panel">
+    <div class="v2-panel-title"><h2>Lista sponsorów</h2><span><%= sponsors.length %></span></div>
+    <% if (!sponsors.length) { %><p class="v2-empty-copy">Brak sponsorów dla wybranych filtrów.</p><% } else { %>
+      <div class="v2-table-wrap"><table>
+        <thead><tr><th>#</th><th>Logo</th><th>Nazwa</th><th>Strona www</th><th>Status</th><th>Akcje</th></tr></thead>
+        <tbody>
+          <% sponsors.forEach(function (sponsor) { %>
+            <tr>
+              <td><%= sponsor.sort_order %></td>
+              <td><% if (sponsor.logo_url) { %><img class="v2-sponsor-logo" src="<%= sponsor.logo_url %>" alt="<%= sponsor.name %>" loading="lazy" /><% } else { %><span class="v2-muted">brak</span><% } %></td>
+              <td><strong><%= sponsor.name %></strong></td>
+              <td><% if (sponsor.website_url) { %><a href="<%= sponsor.website_url %>" target="_blank" rel="noopener noreferrer"><%= sponsor.website_url.replace(/^https?:\/\//, '') %></a><% } else { %><span class="v2-muted">—</span><% } %></td>
+              <td><span class="v2-status <%= sponsor.is_active ? 'is-ok' : '' %>"><%= sponsor.is_active ? 'widoczny' : 'ukryty' %></span></td>
+              <td>
+                <div class="v2-sponsor-actions">
+                  <button type="button" class="v2-button" onclick='openSponsorModal(<%- JSON.stringify(sponsor.id) %>)'>Edytuj</button>
+                  <form method="POST" action="<%= modulePrefix %>/sponsorzy/<%= sponsor.id %>/usun" onsubmit="return confirm('Usunąć sponsora „<%= sponsor.name %>”?')">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <button type="submit" class="v2-button is-danger">Usuń</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>
+
+<div id="sponsorModal" class="v2-preview-modal hidden">
+  <div class="v2-preview-backdrop" onclick="closeSponsorModal()"></div>
+  <div class="v2-preview-dialog v2-sponsor-dialog">
+    <div class="v2-preview-head"><strong id="modalTitle">Dodaj sponsora</strong><button type="button" class="v2-button" onclick="closeSponsorModal()">✕</button></div>
+    <form method="POST" action="<%= modulePrefix %>/sponsorzy" class="v2-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="id" id="fId" />
+      <label>Nazwa sponsora *<input type="text" name="name" id="fName" required /></label>
+      <label>URL logo (Cloudinary)<input type="text" name="logo_url" id="fLogoUrl" placeholder="https://res.cloudinary.com/…" /></label>
+      <label>Strona www<input type="text" name="website_url" id="fWebsiteUrl" placeholder="https://…" /></label>
+      <label>Kolejność<input type="number" name="sort_order" id="fSortOrder" min="0" value="0" /></label>
+      <label class="v2-checkbox"><input type="checkbox" name="is_active" id="fActiveModal" value="1" checked /> Widoczny na stronie</label>
+      <button type="submit" class="v2-button v2-button-primary">Zapisz</button>
+    </form>
+  </div>
+</div>
+
+<script>
+  const DATA = <%- JSON.stringify(sponsors) %>;
+  function openSponsorModal(id) {
+    const form = document.querySelector('#sponsorModal form');
+    form.reset();
+    document.getElementById('fId').value = '';
+    document.getElementById('fActiveModal').checked = true;
+    if (id) {
+      const sponsor = DATA.find((item) => item.id === id);
+      if (sponsor) {
+        document.getElementById('modalTitle').textContent = 'Edytuj sponsora';
+        document.getElementById('fId').value = sponsor.id;
+        document.getElementById('fName').value = sponsor.name || '';
+        document.getElementById('fLogoUrl').value = sponsor.logo_url || '';
+        document.getElementById('fWebsiteUrl').value = sponsor.website_url || '';
+        document.getElementById('fSortOrder').value = sponsor.sort_order ?? 0;
+        document.getElementById('fActiveModal').checked = !!sponsor.is_active;
+      }
+    } else document.getElementById('modalTitle').textContent = 'Dodaj sponsora';
+    document.getElementById('sponsorModal').classList.remove('hidden');
+  }
+  function closeSponsorModal() { document.getElementById('sponsorModal').classList.add('hidden'); }
+
+  document.getElementById('exportXlsx').addEventListener('click', async function () {
+    const button = this;
+    button.disabled = true;
+    try {
+      if (!window.XLSX) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      const response = await fetch('<%= modulePrefix %>/sponsorzy/export.json' + location.search);
+      const data = await response.json();
+      const rows = data.rows || [];
+      const headers = rows.length ? Object.keys(rows[0]) : ['Nazwa'];
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows.map((row) => headers.map((key) => row[key] ?? ''))]);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Sponsorzy');
+      XLSX.writeFile(workbook, 'sponsorzy.xlsx');
+    } catch (error) { alert('Nie udało się wygenerować eksportu: ' + error.message); }
+    finally { button.disabled = false; }
+  });
+</script>

@@ -242,6 +242,7 @@
                     type="email"
                     id="email"
                     name="email"
+                    autocomplete="username"
                     required
                     placeholder="twoj@email.com"
                     class="w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-colors text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 bg-gray-50/50 dark:bg-slate-900/60"
@@ -359,6 +360,15 @@
             </div>
 
             <form id="form-password" class="space-y-5">
+              <input
+                type="text"
+                id="password-username"
+                name="username"
+                autocomplete="username"
+                tabindex="-1"
+                aria-hidden="true"
+                style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"
+              />
               <div>
                 <label
                   for="password"
@@ -605,12 +615,15 @@
           const btn = document.getElementById("btn-email");
           setLoading(btn, true);
           try {
-            await postJson("/login/sprawdz", { email });
+            const data = await postJson("/login/sprawdz", { email });
             currentEmail = email;
-            // L1: zawsze ten sam status z API — UI idzie na hasło;
-            // brak hasła / reset = przycisk „Wyślij nowe hasło”.
-            document.getElementById("password-email").textContent = email;
-            show("password");
+            if (data.status === "sent") {
+              goSent(email);
+            } else {
+              document.getElementById("password-email").textContent = email;
+              document.getElementById("password-username").value = email;
+              show("password");
+            }
           } catch {
             alert("Błąd połączenia. Spróbuj ponownie.");
           } finally {

@@ -1,0 +1,82 @@
+<section class="v2-module" aria-label="FAQ">
+  <header class="v2-module-header">
+    <div><p class="v2-kicker">Pytania i odpowiedzi</p><h1>FAQ</h1><p>Treści wyświetlane na stronie zewnętrznej.</p></div>
+    <button type="button" class="v2-button v2-button-primary" onclick="openFaqModal()">+ Dodaj pytanie</button>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <form class="v2-filter-bar" method="GET" action="<%= modulePrefix %>/faq">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Szukaj pytania…" />
+    <select name="status" aria-label="Status">
+      <% [['all','Wszystkie'],['active','Aktywne'],['inactive','Ukryte']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.status || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <button class="v2-button v2-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <section class="v2-panel v2-table-panel">
+    <div class="v2-panel-title"><h2>Pytania</h2><span><%= items.length %> pytań</span></div>
+    <% if (!items.length) { %><p class="v2-empty-copy">Brak pytań dla wybranych filtrów.</p><% } else { %>
+      <div class="v2-table-wrap"><table>
+        <thead><tr><th>#</th><th>Pytanie</th><th>Odpowiedź</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% items.forEach(function (item) { %>
+            <tr>
+              <td><%= item.sort_order %></td>
+              <td><strong><%= item.question %></strong></td>
+              <td><span class="v2-muted"><%= item.answer.length > 120 ? item.answer.slice(0, 120) + '…' : item.answer %></span></td>
+              <td><span class="v2-status <%= item.is_active ? 'is-ok' : '' %>"><%= item.is_active ? 'aktywne' : 'ukryte' %></span></td>
+              <td class="v2-sponsor-actions">
+                <button type="button" class="v2-button" onclick='openFaqModal(<%- JSON.stringify(item.id) %>)'>Edytuj</button>
+                <form method="POST" action="<%= modulePrefix %>/faq/<%= item.id %>/usun" onsubmit="return confirm('Usunąć to pytanie?')">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <button type="submit" class="v2-button is-danger">Usuń</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>
+
+<div id="faqModal" class="v2-preview-modal hidden">
+  <div class="v2-preview-backdrop" onclick="closeFaqModal()"></div>
+  <div class="v2-preview-dialog v2-sponsor-dialog">
+    <div class="v2-preview-head"><strong id="modalTitle">Dodaj pytanie</strong><button type="button" class="v2-button" onclick="closeFaqModal()">✕</button></div>
+    <form method="POST" action="<%= modulePrefix %>/faq" class="v2-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="id" id="fId" />
+      <label class="is-wide">Pytanie *<input type="text" name="question" id="fQuestion" required /></label>
+      <label class="is-wide">Odpowiedź *<textarea name="answer" id="fAnswer" rows="5" required></textarea></label>
+      <label>Kolejność<input type="number" name="sort_order" id="fSortOrder" min="0" value="0" /></label>
+      <label class="v2-checkbox"><input type="checkbox" name="is_active" id="fActiveModal" value="1" checked /> Aktywne</label>
+      <button type="submit" class="v2-button v2-button-primary">Zapisz</button>
+    </form>
+  </div>
+</div>
+
+<script>
+  const DATA = <%- JSON.stringify(items) %>;
+  function openFaqModal(id) {
+    const form = document.querySelector('#faqModal form');
+    form.reset();
+    document.getElementById('fId').value = '';
+    document.getElementById('fActiveModal').checked = true;
+    if (id) {
+      const item = DATA.find((entry) => entry.id === id);
+      if (item) {
+        document.getElementById('modalTitle').textContent = 'Edytuj pytanie';
+        document.getElementById('fId').value = item.id;
+        document.getElementById('fQuestion').value = item.question || '';
+        document.getElementById('fAnswer').value = item.answer || '';
+        document.getElementById('fSortOrder').value = item.sort_order ?? 0;
+        document.getElementById('fActiveModal').checked = !!item.is_active;
+      }
+    } else document.getElementById('modalTitle').textContent = 'Dodaj pytanie';
+    document.getElementById('faqModal').classList.remove('hidden');
+  }
+  function closeFaqModal() { document.getElementById('faqModal').classList.add('hidden'); }
+</script>

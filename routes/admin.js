@@ -38,7 +38,7 @@ router.use((err, req, res, next) => {
   next();
 });
 
-// ===== PULPIT (lub login, gdy niezalogowany) =====
+// Nowy pulpit V2; niezalogowany użytkownik zobaczy formularz logowania.
 router.get("/", adminOnly, async (req, res) => {
   const token = req.cookies?.adminToken;
   const logged = !!(token && (await adminSessions.getSession(token)));
@@ -49,167 +49,50 @@ router.get("/", adminOnly, async (req, res) => {
       adminPrefix: ADMIN_PREFIX,
     });
   }
+  return res.redirect(`${ADMIN_PREFIX}/pulpit`);
+});
 
-  // ── Struktura danych dashboardu (kategorie → partials) ──
-  const dash = {
-    courses: { total: 0, enrollments: 0, activeParticipants: 0, activeTitle: null, revenue: 0 },
-    books:   { titles: 0, soldUnits: 0, revenue: 0, awaiting: 0, lowStock: 0, ordersSeries: [], top: [], lowList: [], recentOrders: [] },
-    mails:   { sent30: 0, failed30: 0, queued: 0, recent: [] },
-    visits:  { today: 0, week: 0, month: 0 },
-    series:  [],
-    topPages: [],
-    activity: [],
-    usersTotal: 0,
-    infra: [],
-  };
+router.get("/dashboard2", adminOnly, (req, res) => {
+  res.redirect(`${ADMIN_PREFIX}/pulpit`);
+});
 
-  try {
-    const monthAgo = new Date(Date.now() - 30 * 864e5);
-    const twoWeeksAgo = new Date(Date.now() - 14 * 864e5);
-
-    // Wszystkie niezależne zapytania lecą RÓWNOLEGLE (Promise.all) —
-    // wcześniej ~20 zapytań szło sekwencyjnie i stąd kilka sekund ładowania.
-    const [
-      { data: courses },
-      { count: enrollCount },
-      { data: activeCourse },
-      { data: paidPayments },
-      { count: usersCount },
-      { data: bookRows },
-      { data: bookOrders },
-      { data: paidBookOrders },
-      { count: awaitingBookOrders },
-      { data: bookOrders14 },
-      { data: lowBooks },
-      { count: sentMails },
-      { count: failedMails },
-      { count: queuedMails },
-      { data: recentMails },
-      { data: views },
-      { data: recentEnroll },
-      { data: recentPay },
-    ] = await Promise.all([
-      supabase.from("courses").select("course_id, title, available, is_archive"),
-      supabase.from("enrollments").select("id", { count: "exact", head: true }),
-      supabase.from("courses").select("course_id, title").eq("is_active", true).maybeSingle(),
-      supabase.from("payments").select("amount").eq("status", "paid").gte("created_at", monthAgo.toISOString()),
-      supabase.from("users").select("id", { count: "exact", head: true }),
-      supabase.from("books").select("id, name, stock_quantity"),
-      supabase.from("book_orders").select("id, order_number, email, amount, status, items, created_at").order("created_at", { ascending: false }).limit(5),
-      supabase.from("book_orders").select("amount, items, status").eq("status", "paid"),
-      supabase.from("book_orders").select("id", { count: "exact", head: true }).in("status", ["new", "awaiting_payment", "awaiting_transfer"]),
-      supabase.from("book_orders").select("created_at").gte("created_at", twoWeeksAgo.toISOString()),
-      supabase.from("books").select("name, stock_quantity").order("stock_quantity", { ascending: true }).limit(5),
-      supabase.from("mail_logs").select("id", { count: "exact", head: true }).eq("status", "sent").gte("created_at", monthAgo.toISOString()),
-      supabase.from("mail_logs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("created_at", monthAgo.toISOString()),
-      supabase.from("mail_queue").select("id", { count: "exact", head: true }),
-      supabase.from("mail_logs").select("recipient_email, status, created_at").order("created_at", { ascending: false }).limit(8),
-      supabase.from("page_views").select("path, created_at").gte("created_at", monthAgo.toISOString()),
-      supabase.from("enrollments").select("created_at, users(email, name, surname), courses(title)").order("created_at", { ascending: false }).limit(5),
-      supabase.from("payments").select("created_at, amount, status, users(email)").order("created_at", { ascending: false }).limit(5),
-    ]);
-
-    // ── KURSY ──
-    const { count: activePart } = activeCourse
-      ? await supabase.from("enrollments").select("id", { count: "exact", head: true }).eq("course_id", activeCourse.course_id)
-      : { count: 0 };
-
-    dash.courses.total = (courses || []).length;
-    dash.courses.enrollments = enrollCount || 0;
-    dash.courses.activeParticipants = activePart || 0;
-    dash.courses.activeTitle = activeCourse?.title || null;
-    dash.courses.revenue = (paidPayments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
-
-    // ── UŻYTKOWNICY ──
-    dash.usersTotal = usersCount || 0;
-
-    // ── KSIĄŻKI ──
-    // UWAGA: jeśli Twoja tabela książek nazywa się inaczej (np. "products"), zmień zapytania w Promise.all powyżej.
-    const qty = (items) => (Array.isArray(items) ? items : []).reduce((s, i) => s + (Number(i.qty || i.quantity) || 1), 0);
-    dash.books.titles = (bookRows || []).length;
-    dash.books.soldUnits = (paidBookOrders || []).reduce((s, o) => s + qty(o.items), 0);
-    dash.books.revenue = (paidBookOrders || []).reduce((s, o) => s + (Number(o.amount) || 0), 0);
-    dash.books.awaiting = awaitingBookOrders || 0;
-    dash.books.lowStock = (bookRows || []).filter(b => Number(b.stock_quantity) <= 5).length;
-    dash.books.recentOrders = bookOrders || [];
-
-    // wykres zamówień książek — 14 dni
-    const boAll = bookOrders14 || [];
-    const nowBooks = new Date();
-    for (let i = 13; i >= 0; i--) {
-      const d0 = new Date(nowBooks); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - i);
-      const d1 = new Date(d0.getTime() + 864e5);
-      dash.books.ordersSeries.push({
-        label: `${d0.getDate()}.${d0.getMonth() + 1}`,
-        count: boAll.filter(o => { const t = new Date(o.created_at); return t >= d0 && t < d1; }).length,
-      });
-    }
-
-    // top sprzedawane książki (z opłaconych zamówień)
-    const topMap = {};
-    (paidBookOrders || []).forEach(o => (Array.isArray(o.items) ? o.items : []).forEach(it => {
-      const t = it.title || it.name || 'Inne';
-      topMap[t] = (topMap[t] || 0) + (Number(it.qty || it.quantity) || 1);
-    }));
-    dash.books.top = Object.entries(topMap).sort((a, b) => b[1] - a[1]).slice(0, 5)
-      .map(([title, count]) => ({ title, count }));
-
-    // niski stan magazynowy (lista z nazwami)
-    dash.books.lowList = (lowBooks || []).filter(b => Number(b.stock_quantity) <= 5);
-
-    // ── MAILE (lokalne logi) ──
-    dash.mails.sent30 = sentMails || 0;
-    dash.mails.failed30 = failedMails || 0;
-    dash.mails.queued = queuedMails || 0;
-    dash.mails.recent = recentMails || [];
-
-    // ── ODWIEDZINY (własny licznik page_views; GA4 doładowuje się osobno, async) ──
-    const all = views || [];
-    const now = new Date();
-    const startToday = new Date(now); startToday.setHours(0, 0, 0, 0);
-    const weekAgo = new Date(now.getTime() - 7 * 864e5);
-    dash.visits.month = all.length;
-    dash.visits.week = all.filter(v => new Date(v.created_at) >= weekAgo).length;
-    dash.visits.today = all.filter(v => new Date(v.created_at) >= startToday).length;
-    for (let i = 13; i >= 0; i--) {
-      const d0 = new Date(now); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - i);
-      const d1 = new Date(d0.getTime() + 864e5);
-      dash.series.push({
-        label: `${d0.getDate()}.${d0.getMonth() + 1}`,
-        count: all.filter(v => { const t = new Date(v.created_at); return t >= d0 && t < d1; }).length,
-      });
-    }
-    const byPath = {};
-    all.forEach(v => { byPath[v.path] = (byPath[v.path] || 0) + 1; });
-    dash.topPages = Object.entries(byPath).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([path, count]) => ({ path, count }));
-
-    // ── OSTATNIA AKTYWNOŚĆ ──
-    const acts = [
-      ...(recentEnroll || []).map(e => ({ date: e.created_at, icon: "🎓", label: `Zapis: ${e.users?.name || ""} ${e.users?.surname || ""}`.trim(), sub: e.courses?.title || "", href: ADMIN_PREFIX + "/kursy" })),
-      ...(dash.books.recentOrders || []).map(o => ({ date: o.created_at, icon: "📚", label: `Zamówienie książek: ${o.order_number || o.email}`, sub: `${qty(o.items)} szt · ${Number(o.amount).toFixed(2)} zł`, href: ADMIN_PREFIX + "/platnosci" })),
-      ...(recentPay || []).map(p => ({ date: p.created_at, icon: "💳", label: `Płatność: ${Number(p.amount).toFixed(2)} zł (${p.status})`, sub: p.users?.email || "", href: ADMIN_PREFIX + "/platnosci" })),
-    ];
-    dash.activity = acts.sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 10);
-
-    // ── INFRASTRUKTURA ──
-    const sbOk = usersCount !== null && usersCount !== undefined;
-    dash.infra = [
-      { name: "Supabase", ok: sbOk, desc: "Baza danych" },
-      { name: "Polpo Mail", ok: !!process.env.POLPO_MAIL_TOKEN, desc: "Wysyłka e-maili (SMTP)" },
-      { name: "Cloudinary", ok: !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_UPLOAD_PRESET), desc: "Pliki i media" },
-      { name: "InPost ShipX", ok: !!(process.env.INPOST_API_TOKEN && process.env.INPOST_ORG_ID), desc: process.env.INPOST_ENV === "production" ? "Wysyłki (produkcja)" : "Wysyłki (sandbox)" },
-      { name: "Google Cloud Run", ok: !!process.env.CEEA_API_URL, desc: "Rejestracja + płatności" },
-      { name: "Northflank", ok: true, desc: "Hosting panelu" },
-      { name: "Netlify", ok: true, desc: "Hosting strony (Gatsby)" },
-    ];
-  } catch (err) {
-    console.error("pulpit:", err);
+// ===== POPRZEDNI PULPIT (obecnie tylko super admin; gate można rozszerzyć o grupy) =====
+router.get("/pulpit-legacy", adminOnly, requireAdmin, superOnly, async (req, res) => {
+  const token = req.cookies?.adminToken;
+  const logged = !!(token && (await adminSessions.getSession(token)));
+  if (!logged) {
+    return res.render("admin-login", {
+      error: null,
+      year: new Date().getFullYear(),
+      adminPrefix: ADMIN_PREFIX,
+    });
   }
 
-  res.render("admin-dashboard", {
-    isAdmin: true,
-    active: "home",
-    dash
+  const executiveDashboard = require("../admin-v2/server/services/executiveDashboard");
+  const [exec, ga4] = await Promise.all([
+    executiveDashboard.getExecutiveDashboard({
+      supabase,
+      now: new Date(),
+      adminPrefix: ADMIN_PREFIX,
+    }),
+    require("../services/ga4").getDashboardStats().catch(() => ({ configured: false })),
+  ]);
+
+  res.locals.v2Paths = {
+    home: `${ADMIN_PREFIX}/pulpit`,
+    module: (modulePath) => `${ADMIN_PREFIX}${modulePath}`,
+  };
+  res.locals.v2ModulePrefix = ADMIN_PREFIX;
+  require("../admin-v2/server/router").renderStage(req, res, {
+    active: "dashboard",
+    pageTitle: "Pulpit ownerski",
+    stagePartial: "features/home/views/legacy",
+    extras: {
+      exec,
+      ga4,
+      modulePrefix: ADMIN_PREFIX,
+      isAdmin: true,
+    },
   });
 });
 
@@ -274,7 +157,7 @@ router.get("/ustawienia", adminOnly, requireAdmin, async (req, res) => {
   status.cloudinary = !!(
     process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_UPLOAD_PRESET
   );
-  status.mailer = !!process.env.POLPO_MAIL_TOKEN;
+  status.mailer = !!process.env.POLPO_MAIL_TOKEN_READ;
 
   // UWAGA: bez try/catch błąd w listKeys() (brak tabeli admin_api_keys,
   // zły SECRETS_ENCRYPTION_KEY → decrypt rzuca) = unhandled rejection

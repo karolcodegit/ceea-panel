@@ -1,0 +1,56 @@
+<% const profile = locals.profile || {}; %>
+<section class="v2-module" aria-label="Profil">
+  <header class="v2-module-header">
+    <div><p class="v2-kicker">Konto administratora</p><h1>Profil</h1><p>Twoje dane i zdjęcie w panelu.</p></div>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <section class="v2-panel v2-form-panel">
+    <div class="v2-panel-title"><h2>Twoje dane</h2><span><%= profile.email || '' %></span></div>
+
+    <div class="v2-profile-head">
+      <% if (profile.avatar_url) { %><img class="v2-profile-avatar" src="<%= profile.avatar_url %>" alt="" /><% } else { %><span class="v2-avatar v2-profile-avatar"><%= h.initials(profile.name || profile.email).toUpperCase() %></span><% } %>
+      <div>
+        <strong><%= profile.name || profile.email %></strong>
+        <p class="v2-muted"><%= profile.position || 'Administrator' %></p>
+        <p class="v2-muted">Ostatnie logowanie: <%= profile.last_login ? h.formatDateTime(profile.last_login) : '—' %></p>
+      </div>
+    </div>
+
+    <form method="POST" action="<%= modulePrefix %>/profil" class="v2-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <label>Imię i nazwisko<input type="text" name="name" value="<%= profile.name || '' %>" /></label>
+      <label>Telefon<input type="text" name="phone" value="<%= profile.phone || '' %>" /></label>
+      <label>Stanowisko<input type="text" name="position" value="<%= profile.position || '' %>" /></label>
+      <label>URL zdjęcia<input type="url" name="avatar_url" id="avatarUrl" value="<%= profile.avatar_url || '' %>" placeholder="https://res.cloudinary.com/…" /></label>
+      <div class="is-wide v2-cover-actions">
+        <% if (cloudName && uploadPreset) { %><button type="button" class="v2-button" id="uploadAvatar">⬆ Wgraj zdjęcie</button><% } %>
+      </div>
+      <label class="is-wide">Opis<textarea name="bio" rows="4"><%= profile.bio || '' %></textarea></label>
+      <button type="submit" class="v2-button v2-button-primary">Zapisz zmiany</button>
+    </form>
+  </section>
+</section>
+
+<% if (cloudName && uploadPreset) { %>
+<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
+<script>
+  document.getElementById('uploadAvatar').addEventListener('click', function () {
+    cloudinary.createUploadWidget({
+      cloudName: <%- JSON.stringify(cloudName) %>,
+      uploadPreset: <%- JSON.stringify(uploadPreset) %>,
+      folder: 'ceea/admin-avatars',
+      sources: ['local', 'url', 'camera'],
+      multiple: false,
+      maxFileSize: 5000000,
+      clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp'],
+    }, function (error, result) {
+      if (!error && result && result.event === 'success') {
+        document.getElementById('avatarUrl').value = result.info.secure_url;
+      }
+    }).open();
+  });
+</script>
+<% } %>

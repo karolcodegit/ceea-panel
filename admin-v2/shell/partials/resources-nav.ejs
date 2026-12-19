@@ -1,0 +1,28 @@
+<%
+  const isSuperAdmin = !!(locals.adminUser && adminUser.isSuper);
+  const resources = [
+    { name: "Polpo Mail", url: "https://polpomail.com" },
+    { name: "tpay panel", url: "https://panel.tpay.com" },
+    { name: "Google Cloud", url: "https://console.cloud.google.com", superOnly: true },
+    { name: "Supabase", url: "https://supabase.com/dashboard", superOnly: true },
+    { name: "Northflank", url: "https://app.northflank.com", superOnly: true },
+    { name: "Cloudflare", url: "https://dash.cloudflare.com", superOnly: true },
+    { name: "OVH", url: "https://www.ovh.com/manager", superOnly: true },
+    { name: "Netlify", url: "https://app.netlify.com", superOnly: true },
+  ].filter((resource) => !resource.superOnly || isSuperAdmin);
+%>
+<div class="v2-nav-group v2-resources">
+  <button type="button" class="v2-resources-toggle" data-v2-resources-toggle aria-expanded="false">
+    <span>Zasoby</span>
+    <%- include('../../shared/components/icon', { name: 'chevron' }) %>
+  </button>
+  <div class="v2-resources-body">
+    <% resources.forEach(function (resource) { %>
+      <a class="v2-nav-item v2-resource-link" href="<%= resource.url %>" target="_blank" rel="noopener noreferrer" title="<%= resource.name %>" data-tip="<%= resource.name %>">
+        <%- include('../../shared/components/icon', { name: 'resources' }) %>
+        <span><%= resource.name %></span>
+        <%- include('../../shared/components/icon', { name: 'external', iconClass: 'v2-resource-external' }) %>
+      </a>
+    <% }) %>
+  </div>
+</div>

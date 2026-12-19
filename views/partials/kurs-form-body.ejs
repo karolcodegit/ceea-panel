@@ -1,0 +1,273 @@
+        <% const c = locals.course || {}; %>
+        <% const program = Array.isArray(c.program) ? c.program : []; %>
+        <% const prices = Array.isArray(c.info_prices) ? c.info_prices : []; %>
+
+        <% if (locals.showCourseBackLink !== false) { %>
+        <div class="flex items-center justify-end mb-6">
+          <a href="<%= adminPrefix %>/kursy" class="btn btn-sm btn-neutral">← Lista kursów</a>
+        </div>
+        <% } %>
+
+        <form method="POST" action="<%= adminPrefix %>/kursy/zapis" class="space-y-6">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+          <% if (course) { %>
+            <input type="hidden" name="course_id" value="<%= c.course_id %>" />
+          <% } %>
+
+          <!-- ══════ SEKCJA 1: PODSTAWOWE ══════ -->
+          <section class="module-card p-5 sm:p-6">
+            <h2 class="module-title mb-4">1. Podstawowe dane kursu</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <% if (!course) { %>
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Identyfikator kursu (course_id) *</label>
+                  <% function genId() { const c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'; let s = ''; for (let i = 0; i < 22; i++) s += c[Math.floor(Math.random() * c.length)]; return s; } %>
+                  <input type="text" name="new_course_id" required value="<%= genId() %>"
+                    class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm font-mono outline-none focus:border-red-400">
+                  <p class="text-xs text-gray-400 mt-1">Wygenerowano automatycznie. Po zapisaniu niezmienny.</p>
+                </div>
+              <% } %>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Nazwa kursu *</label>
+                <input type="text" name="title" required value="<%= c.title || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Numer kursu</label>
+                <input type="number" name="course_number" value="<%= c.course_number ?? '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Data (etykieta)</label>
+                <input type="text" name="date_label" value="<%= c.date_label || '' %>" placeholder="22-24.10.2026"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Data rozpoczęcia</label>
+                <input type="date" name="start_date" value="<%= c.start_date || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Data zakończenia</label>
+                <input type="date" name="end_date" value="<%= c.end_date || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Cena kursu (zł)</label>
+                <input type="text" name="price" inputmode="decimal" value="<%= c.price ?? '' %>" placeholder="1800"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Ilość punktów</label>
+                <input type="number" name="points" value="<%= c.points ?? '' %>" placeholder="19"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Język</label>
+                <select name="language"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400 cursor-pointer">
+                  <option value="pl" <%= (c.language || 'pl') === 'pl' ? 'selected' : '' %>>Polski</option>
+                  <option value="en" <%= c.language === 'en' ? 'selected' : '' %>>Angielski</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">URL zdjęcia kursu (Cloudinary)</label>
+                <input type="text" name="image_url" value="<%= c.image_url || '' %>" placeholder="https://res.cloudinary.com/…"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Opis kursu</label>
+                <textarea name="description" rows="8"
+                  class="md w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400"><%= c.description || '' %></textarea>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Opis na stronę główną</label>
+                <textarea name="home_description" rows="3"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400"><%= c.home_description || '' %></textarea>
+              </div>
+            </div>
+          </section>
+
+          <!-- ══════ SEKCJA 2: PROGRAM KURSU (do 3 dni) ══════ -->
+          <section class="module-card p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">2. Program kursu</h2>
+              <button type="button" id="addDayBtn" class="btn btn-xs btn-neutral">+ Dodaj dzień</button>
+            </div>
+            <p class="text-xs text-gray-400 dark:text-slate-500 mb-4">Maksymalnie 3 dni. Wydarzenia: jedno na linię, pogrubienia <code>**tekst**</code>.</p>
+            <div id="daysContainer" class="space-y-4"></div>
+          </section>
+
+          <!-- ══════ SEKCJA 3: DODATKOWE INFORMACJE O KURSIE ══════ -->
+          <section class="module-card p-5 sm:p-6">
+            <h2 class="module-title mb-4">3. Dodatkowe informacje o kursie</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Zdjęcie</label>
+                <input type="text" name="info_image_url" value="<%= c.info_image_url || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Opis *</label>
+                <textarea name="info_description" rows="6"
+                  class="md w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400"><%= c.info_description || '' %></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Hasło</label>
+                <input type="text" name="info_password" value="<%= c.info_password || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Telefon</label>
+                <input type="text" name="info_phone" value="<%= c.info_phone || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">E-mail</label>
+                <input type="text" name="info_email" value="<%= c.info_email || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-gray-100 dark:border-slate-700/60">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Ceny hotelowe (HotelPrice)</h3>
+                <button type="button" id="addPriceBtn" class="btn btn-xs btn-neutral">+ Dodaj cenę</button>
+              </div>
+              <div id="pricesContainer" class="space-y-2"></div>
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Dodatkowe informacje</label>
+              <textarea name="info_additional" rows="3"
+                class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400"><%= c.info_additional || '' %></textarea>
+            </div>
+          </section>
+
+          <!-- ══════ SEKCJA 4: DODATKOWE INFORMACJE O HOTELU ══════ -->
+          <section class="module-card p-5 sm:p-6">
+            <h2 class="module-title mb-4">4. Dodatkowe informacje o hotelu</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Warunek uczestnictwa *</label>
+                <textarea name="participation_condition" rows="6"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400"><%= c.participation_condition || '' %></textarea>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Zdjęcie hotelu</label>
+                <input type="text" name="hotel_image_url" value="<%= c.hotel_image_url || '' %>"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Informacja dodatkowa</label>
+                <textarea name="hotel_extra" rows="3"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400"><%= c.hotel_extra || '' %></textarea>
+              </div>
+            </div>
+          </section>
+
+          <!-- ══════ SEKCJA 5: USTAWIENIA KURSU ══════ -->
+          <section class="module-card p-5 sm:p-6">
+            <h2 class="module-title mb-4">5. Ustawienia kursu</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="available" value="1" class="w-4 h-4 mt-0.5 accent-red-600" <%= c.available ? 'checked' : '' %>>
+                <span><span class="block text-sm font-medium text-gray-900 dark:text-white">Aktywny</span><span class="block text-xs text-gray-500 dark:text-slate-400">Kurs aktywny, rejestracja uruchomiona</span></span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="is_active" value="1" class="w-4 h-4 mt-0.5 accent-red-600" <%= c.is_active ? 'checked' : '' %>>
+                <span><span class="block text-sm font-medium text-gray-900 dark:text-white">Właściwy kurs (płatności)</span><span class="block text-xs text-gray-500 dark:text-slate-400">Używany przez moduł płatności – zazwyczaj 1 kurs naraz</span></span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="is_next" value="1" class="w-4 h-4 mt-0.5 accent-red-600" <%= c.is_next ? 'checked' : '' %>>
+                <span><span class="block text-sm font-medium text-gray-900 dark:text-white">Następny kurs</span><span class="block text-xs text-gray-500 dark:text-slate-400">Pokaże się na stronie głównej jako następny kurs</span></span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="is_archive" value="1" class="w-4 h-4 mt-0.5 accent-red-600" <%= c.is_archive ? 'checked' : '' %>>
+                <span><span class="block text-sm font-medium text-gray-900 dark:text-white">Archiwum</span><span class="block text-xs text-gray-500 dark:text-slate-400">Kurs archiwalny – strona archiwum kursów</span></span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="is_new" value="1" class="w-4 h-4 mt-0.5 accent-red-600" <%= c.is_new ? 'checked' : '' %>>
+                <span><span class="block text-sm font-medium text-gray-900 dark:text-white">Nowy kurs</span><span class="block text-xs text-gray-500 dark:text-slate-400">Oznaczenie „pierwszy raz dostępny"</span></span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="is_online" value="1" class="w-4 h-4 mt-0.5 accent-red-600" <%= c.is_online ? 'checked' : '' %>>
+                <span><span class="block text-sm font-medium text-gray-900 dark:text-white">Online</span><span class="block text-xs text-gray-500 dark:text-slate-400">Kurs przeprowadzany online</span></span>
+              </label>
+            </div>
+            <% if (!course) { %>
+              <p class="text-xs text-gray-400 dark:text-slate-500 mt-3">Pole „Właściwy kurs" przy tworzeniu zostanie zapisane w kolejnym kroku – najpierw utwórz kurs, potem zaznacz go jako właściwy w edycji.</p>
+            <% } %>
+          </section>
+
+
+          <!-- ══════ SEKCJA 6: OPCJE FORMULARZA (POSIŁKI / DODATKI) ══════ -->
+          <section class="module-card p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-1">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">6. Opcje formularza (posiłki i dodatki)</h2>
+              <button type="button" id="addMealBtn" class="btn btn-xs btn-neutral">+ Dodaj opcję</button>
+            </div>
+            <p class="text-xs text-gray-400 dark:text-slate-500 mb-4">Dodatkowe opcje rejestracji (obiady, warsztaty itp.) – różna liczba. Każda: etykieta, cena, dostępność.</p>
+            <div id="mealsContainer" class="space-y-2 mb-6"></div>
+
+            <div class="flex items-center justify-between mb-1">
+              <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Dania do wyboru</h3>
+              <button type="button" id="addDishBtn" class="btn btn-xs btn-neutral">+ Dodaj danie</button>
+            </div>
+            <p class="text-xs text-gray-400 dark:text-slate-500 mb-3">Pojawiają się w select „Proszę wybrać dania" w formularzu zapisu.</p>
+            <div id="dishesContainer" class="space-y-2"></div>
+          </section>
+
+          <div class="flex gap-2">
+            <a href="<%= adminPrefix %>/kursy" class="btn btn-sm btn-neutral flex-1">Anuluj</a>
+            <button type="submit" class="btn btn-sm btn-primary flex-1">Zapisz kurs</button>
+          </div>
+        </form>
+         <!-- Modal: link / obrazek (edytor markdown) -->
+         <div id="mdLinkModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+          <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeMdLink()"></div>
+          <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-md p-6">
+            <h3 class="module-title mb-4">Dodaj link / obrazek</h3>
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Tekst linku / alt obrazka</label>
+                <input type="text" id="mdlText" placeholder="np. Logo SOWE / Certyfikat do pobrania"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">URL</label>
+                <input type="text" id="mdlUrl" placeholder="https://…"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm font-mono outline-none focus:border-red-400">
+                <div class="flex items-center gap-2 mt-2">
+                  <button type="button" id="mdlUpload" class="btn btn-xs btn-neutral">⬆ Wgraj z Cloudinary</button>
+                  <button type="button" id="mdlPick" class="btn btn-xs btn-neutral">🖼 Wybierz z galerii</button>
+                </div>
+                <div id="mdlPrev" class="mt-2"></div>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">URL strony (opcjonalnie – kliknięcie logo będzie kierować na tę stronę)</label>
+                <input type="text" id="mdlHref" placeholder="https://www.sobi.com/en"
+                  class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm font-mono outline-none focus:border-red-400">
+              </div>
+              <div class="flex gap-2 pt-2">
+                <button type="button" id="mdlCancel" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-sm">Anuluj</button>
+                <button type="button" id="mdlInsert" class="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700">Wstaw</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal: wybór z galerii (nasz moduł Media) -->
+        <div id="galleryModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4">
+          <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeGallery()"></div>
+          <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-3xl p-5 max-h-[80vh] flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Wybierz z galerii</h3>
+              <button type="button" onclick="closeGallery()" class="px-2 py-1 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs">✕ Zamknij</button>
+            </div>
+            <input type="text" id="galSearch" placeholder="szukaj po nazwie…"
+              class="w-full px-3 py-2 mb-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400" />
+            <div id="galGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-2 overflow-y-auto"></div>
+          </div>
+        </div>

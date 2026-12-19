@@ -1,0 +1,36 @@
+<section class="v2-module" aria-label="Uczestnicy kursu">
+  <header class="v2-module-header">
+    <div><p class="v2-kicker"><%= course.nameCourse %></p><h1>Uczestnicy</h1><p>Zarządzanie zapisami na kurs.</p></div>
+    <a class="v2-button" href="<%= modulePrefix %>/kursy">← Lista kursów</a>
+  </header>
+
+  <section class="v2-panel v2-form-panel">
+    <h2>Dodaj uczestnika</h2>
+    <form method="POST" action="<%= modulePrefix %>/kursy/<%= course.id %>/uczestnicy" class="v2-inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="email" name="email" placeholder="Email uczestnika" required />
+      <button class="v2-button v2-button-primary" type="submit">Dodaj</button>
+    </form>
+  </section>
+
+  <section class="v2-panel v2-table-panel">
+    <div class="v2-panel-title"><h2>Zapisani uczestnicy</h2><span><%= enrollments.length %></span></div>
+    <% if (!enrollments.length) { %>
+      <p class="v2-empty-copy">Brak uczestników. Dodaj pierwszego powyżej.</p>
+    <% } else { %>
+      <div class="v2-table-wrap"><table>
+        <thead><tr><th>Uczestnik</th><th>Email</th><th>Status</th><th>Data zapisu</th></tr></thead>
+        <tbody>
+          <% enrollments.forEach(function (person) { %>
+            <tr>
+              <td><%= [person.name, person.surname].filter(Boolean).join(' ') || '—' %></td>
+              <td><%= person.email %></td>
+              <td><span class="v2-status <%= person.status === 'active' || person.status === 'paid' ? 'is-ok' : '' %>"><%= person.status === 'active' ? 'Aktywny' : (person.status === 'paid' ? 'Opłacone' : (person.status || '—')) %></span></td>
+              <td><%= h.formatDate(person.created_at) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>

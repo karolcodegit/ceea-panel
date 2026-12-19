@@ -1,0 +1,48 @@
+<section class="v2-module" aria-label="Powiadomienia">
+  <header class="v2-module-header">
+    <div><p class="v2-kicker">Centrum powiadomień</p><h1>Powiadomienia</h1><p>Ostatnie zdarzenia w panelu.</p></div>
+    <button type="button" class="v2-button" onclick="markAllRead()">Oznacz wszystkie jako przeczytane</button>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <section class="v2-panel v2-table-panel">
+    <% if (!notifications.length) { %><p class="v2-empty-copy">Brak powiadomień.</p><% } else { %>
+      <div class="v2-notification-list">
+        <% notifications.forEach(function (notification) { %>
+          <article class="v2-notification <%= notification.read_at ? '' : 'is-unread' %>">
+            <div>
+              <strong><%= notification.title %></strong>
+              <% if (notification.body) { %><p><%= notification.body %></p><% } %>
+              <time><%= h.formatDateTime(notification.created_at) %></time>
+            </div>
+            <div class="v2-sponsor-actions">
+              <% if (notification.link) { %><a class="v2-button" href="<%= notification.link.startsWith(modulePrefix) ? notification.link : modulePrefix + notification.link %>">Otwórz</a><% } %>
+              <% if (!notification.read_at) { %><button type="button" class="v2-button" onclick="markRead('<%= notification.id %>')">Przeczytane</button><% } %>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</section>
+
+<script>
+  async function markRead(id) {
+    const response = await fetch('<%= modulePrefix %>/api/notifications/' + id + '/read', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+    });
+    const data = await response.json();
+    if (data.ok) location.reload();
+  }
+  async function markAllRead() {
+    const response = await fetch('<%= modulePrefix %>/api/notifications/read', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+    });
+    const data = await response.json();
+    if (data.ok) location.reload();
+  }
+</script>

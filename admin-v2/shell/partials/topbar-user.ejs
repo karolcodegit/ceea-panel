@@ -1,0 +1,28 @@
+<%
+  const currentAdmin = locals.adminUser || {};
+  const displayName = currentAdmin.name || currentAdmin.email || "Administrator";
+  const firstName = displayName.split(" ")[0];
+%>
+<div class="v2-user" id="v2UserMenu">
+  <button type="button" class="v2-user-button" data-v2-user-button aria-haspopup="true" aria-expanded="false">
+    <% if (currentAdmin.avatar_url) { %>
+      <img src="<%= currentAdmin.avatar_url %>" alt="" />
+    <% } else { %>
+      <span class="v2-avatar"><%= h.initials(displayName).toUpperCase() %></span>
+    <% } %>
+    <span class="v2-user-name"><%= firstName %></span>
+    <%- include('../../shared/components/icon', { name: 'chevron', iconClass: 'v2-topbar-chevron' }) %>
+  </button>
+  <div class="v2-user-dropdown" data-v2-user-dropdown hidden>
+    <div class="v2-user-meta">
+      <strong><%= displayName %></strong>
+      <span><%= currentAdmin.email || '' %></span>
+    </div>
+    <a href="<%= adminPrefix %>/profil"><%- include('../../shared/components/icon', { name: 'user' }) %>Profil</a>
+    <a href="<%= adminPrefix %>/ustawienia"><%- include('../../shared/components/icon', { name: 'settings' }) %>Ustawienia</a>
+    <form method="POST" action="<%= adminPrefix %>/wyloguj">
+      <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
+      <button type="submit"><%- include('../../shared/components/icon', { name: 'logout' }) %>Wyloguj</button>
+    </form>
+  </div>
+</div>

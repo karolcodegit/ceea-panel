@@ -1,0 +1,16 @@
+<% const commands = locals.commandItems || []; %>
+<div id="v2CommandOverlay" class="v2-command-overlay" aria-hidden="true"></div>
+<div id="v2CommandPalette" class="v2-command" role="dialog" aria-modal="true" aria-label="Szybkie przejście" aria-hidden="true">
+  <div class="v2-command-input-wrap">
+    <input id="v2CommandInput" class="v2-command-input" type="search" placeholder="Wpisz nazwę modułu…" autocomplete="off" spellcheck="false" aria-controls="v2CommandList" />
+  </div>
+  <div id="v2CommandList" class="v2-command-list" role="listbox">
+    <% commands.forEach(function (item, index) { %>
+      <a class="v2-command-item <%= index === 0 ? 'is-active' : '' %>" href="<%= item.href %>" role="option" data-v2-command-item data-v2-search="<%= item.type %> <%= item.label %>">
+        <span><%= item.label %></span>
+        <span class="v2-command-type"><%= item.type %></span>
+      </a>
+    <% }) %>
+    <p id="v2CommandEmpty" class="v2-command-empty" hidden>Brak wyników</p>
+  </div>
+</div>

@@ -1,0 +1,48 @@
+<section class="v2-module v2-courses" aria-label="Kursy">
+  <header class="v2-module-header">
+    <div>
+      <p class="v2-kicker">Definicje · program · uczestnicy</p>
+      <h1>Kursy</h1>
+      <p>Lista kursów, ich materiały i zapisy uczestników.</p>
+    </div>
+    <a class="v2-button v2-button-primary" href="<%= modulePrefix %>/kursy/nowy">+ Nowy kurs</a>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <div class="v2-module-tabs" role="tablist" aria-label="Filtr kursów">
+    <% [['all','Wszystkie'],['active','Aktywne'],['archive','Archiwum']].forEach(function (tab) { %>
+      <a href="<%= modulePrefix %>/kursy?filter=<%= tab[0] %>" class="<%= filter === tab[0] ? 'is-active' : '' %>"><%= tab[1] %></a>
+    <% }) %>
+  </div>
+
+  <% if (!courses.length) { %>
+    <div class="v2-panel v2-module-empty"><strong>Brak kursów dla wybranego filtra.</strong><p>Utwórz pierwszy kurs lub zmień zakładkę.</p></div>
+  <% } else { %>
+    <div class="v2-course-grid">
+      <% courses.forEach(function (course) { %>
+        <article class="v2-panel v2-course-card">
+          <% if (course.image) { %>
+            <img class="v2-course-cover" src="<%= course.image.url %>" alt="" loading="lazy" />
+          <% } else { %>
+            <div class="v2-course-cover v2-course-cover-empty"><%= (course.nameCourse || 'C').charAt(0) %></div>
+          <% } %>
+          <div class="v2-course-body">
+            <div class="v2-course-title-row">
+              <h2><%= course.nameCourse %></h2>
+              <span class="v2-status <%= course.available ? 'is-ok' : '' %>"><%= course.available ? 'Aktywny' : (course._raw?.is_archive ? 'Archiwum' : 'Nieaktywny') %></span>
+            </div>
+            <p class="v2-course-date"><%= course.date || 'Bez daty' %></p>
+            <p class="v2-course-meta"><%= course.materialsCount %> materiałów · <%= course.participantsCount %> uczestników</p>
+            <div class="v2-course-actions">
+              <a href="<%= modulePrefix %>/kursy/<%= course.id %>/materials">Materiały</a>
+              <a href="<%= modulePrefix %>/kursy/<%= course.id %>/uczestnicy">Uczestnicy</a>
+              <a class="is-primary" href="<%= modulePrefix %>/kursy/<%= course.id %>/edytuj">Edytuj</a>
+            </div>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</section>

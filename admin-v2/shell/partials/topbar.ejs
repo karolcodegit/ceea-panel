@@ -1,0 +1,24 @@
+<header class="v2-topbar">
+  <button type="button" class="v2-icon-button v2-mobile-only" data-v2-drawer-open aria-label="Otwórz menu">
+    <%- include('../../shared/components/icon', { name: 'menu' }) %>
+  </button>
+  <%- include('../../shared/components/global-search') %>
+  <div class="v2-topbar-utils">
+    <label class="v2-theme-control">
+      <span class="v2-sr-only">Motyw</span>
+      <select data-v2-theme-select aria-label="Motyw interfejsu">
+        <option value="system">System</option>
+        <option value="light">Jasny</option>
+        <option value="dark">Ciemny</option>
+      </select>
+      <%- include('../../shared/components/icon', { name: 'chevron', iconClass: 'v2-topbar-chevron' }) %>
+    </label>
+    <a class="v2-icon-button v2-notification-link" href="<%= adminPrefix %>/powiadomienia" aria-label="Powiadomienia">
+      <%- include('../../shared/components/icon', { name: 'bell' }) %>
+      <% if (locals.dashboard && dashboard.summary.unreadNotifications > 0) { %>
+        <span><%= dashboard.summary.unreadNotifications > 99 ? '99+' : dashboard.summary.unreadNotifications %></span>
+      <% } %>
+    </a>
+    <%- include('topbar-user') %>
+  </div>
+</header>
