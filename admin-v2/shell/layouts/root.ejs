@@ -41,6 +41,13 @@
     <%- include('../partials/mobile-navigation') %>
     <%- include('../partials/footer') %>
     <%- include('../../shared/components/command-palette') %>
+    <script>
+      window.V2_CLOUDINARY = {
+        cloudName: <%- JSON.stringify(typeof cloudName !== 'undefined' ? cloudName : '') %>,
+        uploadPreset: <%- JSON.stringify(typeof uploadPreset !== 'undefined' ? uploadPreset : '') %>,
+      };
+    </script>
     <script src="/v2/assets/shared/scripts/app.js" defer></script>
+    <script src="/v2/assets/shared/scripts/image-field.js" defer></script>
   </body>
 </html>

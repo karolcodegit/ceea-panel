@@ -434,6 +434,28 @@ html.v2-dark .v2-detail-form textarea {
 .v2-cover-actions .v2-button { font-size: 0.7rem; }
 .v2-cover-status { color: var(--muted); font-size: 0.68rem; }
 @media (max-width: 520px) { .v2-cover-row { align-items: stretch; flex-direction: column; } }
+
+.v2-image-field { display: grid; gap: 0.4rem; }
+.v2-image-field-label { color: var(--muted); font-size: 0.68rem; }
+.v2-image-field-row { display: flex; align-items: center; gap: 0.85rem; padding: 0.7rem; border: 1px dashed var(--line); border-radius: 12px; background: var(--soft); }
+.v2-image-field-thumb { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; flex-shrink: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--elev); color: var(--faint); }
+.v2-image-field-thumb.is-contain { width: 7.5rem; height: 4.25rem; }
+.v2-image-field-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.v2-image-field-thumb.is-contain img { object-fit: contain; padding: 0.3rem; }
+.v2-image-field-empty { padding: 0.35rem; font-size: 0.62rem; text-align: center; line-height: 1.25; }
+.v2-image-field-controls { display: grid; flex: 1; gap: 0.45rem; min-width: 0; }
+.v2-image-field-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.v2-image-field-actions .v2-button { font-size: 0.72rem; }
+.v2-image-field-actions .v2-button[hidden] { display: none !important; }
+.v2-image-field .v2-button.is-danger { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
+.v2-image-field-status { color: var(--muted); font-size: 0.68rem; }
+.v2-image-field-hint { margin: 0; color: var(--muted); font-size: 0.68rem; }
+.v2-image-field-advanced { color: var(--faint); font-size: 0.68rem; }
+.v2-image-field-advanced summary { cursor: pointer; width: fit-content; }
+.v2-image-field-advanced label { display: grid; gap: 0.25rem; margin-top: 0.4rem; color: var(--muted); }
+.v2-image-field-advanced input { width: 100%; }
+.v2-course-form .v2-image-field { margin: 0.15rem 0 0.4rem; }
+@media (max-width: 520px) { .v2-image-field-row { align-items: stretch; flex-direction: column; } }
 .v2-table-wrap td,
 .v2-table-wrap th { vertical-align: middle; }
 .v2-table-wrap th:last-child,
