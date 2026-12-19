@@ -195,62 +195,9 @@
 <% } %>
 <script>
 (function () {
-  // ══════════ 1) Upload zdjęć do Cloudinary (folder ceea/courses) ══════════
+  // ══════════ Upload zdjęć: wspólny komponent v2-image-field ══════════
   var CDN_CLOUD = <%- JSON.stringify(cdnCloud) %>;
   var CDN_PRESET = <%- JSON.stringify(cdnPreset) %>;
-
-  function makeUploader(input) {
-    return function () {
-      if (!window.cloudinary) { alert('Widget Cloudinary niedostępny (brak cloudName/uploadPreset w env).'); return; }
-      cloudinary.createUploadWidget(
-        {
-          cloudName: CDN_CLOUD,
-          uploadPreset: CDN_PRESET,
-          folder: 'ceea/courses',
-          sources: ['local', 'url', 'camera'],
-          multiple: false,
-          maxFileSize: 5000000,
-          clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp'],
-        },
-        function (error, result) {
-          if (!error && result && result.event === 'success') {
-            input.value = result.info.secure_url;
-            updatePreview(input);
-          }
-        }
-      ).open();
-    };
-  }
-
-  function updatePreview(input) {
-    var box = document.getElementById('preview-' + input.name);
-    if (!box) return;
-    box.innerHTML = input.value
-      ? '<img src="' + input.value + '" alt="podgląd" class="mt-2 h-28 rounded-lg object-cover border border-gray-200 dark:border-slate-700" />'
-      : '';
-  }
-
-  ['image_url', 'info_image_url', 'hotel_image_url'].forEach(function (name) {
-    var input = document.querySelector('input[name="' + name + '"]');
-    if (!input) return;
-    var wrap = document.createElement('div');
-    wrap.className = 'flex items-center gap-2 mt-2';
-    wrap.innerHTML =
-      '<button type="button" class="upBtn px-3 py-1.5 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs font-medium hover:bg-gray-200">⬆ Wgraj do Cloudinary</button>' +
-      '<button type="button" class="rmBtn px-3 py-1.5 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 rounded-lg text-xs font-medium hover:bg-red-100">Usuń zdjęcie</button>';
-    input.parentNode.appendChild(wrap);
-    var prev = document.createElement('div');
-    prev.id = 'preview-' + name;
-    input.parentNode.appendChild(prev);
-    wrap.querySelector('.upBtn').addEventListener('click', makeUploader(input));
-    wrap.querySelector('.rmBtn').addEventListener('click', function () {
-      if (confirm('Usunąć zdjęcie z kursu? (Plik zostanie w Cloudinary – skasuj go ręcznie w Media Library, jeśli niepotrzebny.)')) {
-        input.value = ''; updatePreview(input);
-      }
-    });
-    input.addEventListener('input', function () { updatePreview(input); });
-    updatePreview(input);
-  });
 
   // ══════════ 2) Lekki edytor markdown: pasek narzędzi + podgląd ══════════
   function mdToHtml(src) {

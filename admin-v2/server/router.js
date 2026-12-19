@@ -86,6 +86,8 @@ function renderStage(req, res, opts) {
     commandItems: commands(paths),
     dashboard: null,
     h: viewHelpers,
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+    uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET,
     panelVersion: res.locals.panelVersion || panelVersion,
     panelEnv: res.locals.panelEnv || (process.env.NODE_ENV === "production" ? "PROD" : "DEV"),
     supportEmail: res.locals.supportEmail || process.env.SUPPORT_EMAIL || "karol.znojkiewicz@outlook.com",

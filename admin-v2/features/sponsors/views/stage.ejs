@@ -59,7 +59,7 @@
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
       <input type="hidden" name="id" id="fId" />
       <label>Nazwa sponsora *<input type="text" name="name" id="fName" required /></label>
-      <label>URL logo (Cloudinary)<input type="text" name="logo_url" id="fLogoUrl" placeholder="https://res.cloudinary.com/…" /></label>
+      <%- include('../../../shared/components/image-field', { name: 'logo_url', id: 'fLogoUrl', label: 'Logo', folder: 'ceea/sponsors', fit: 'contain', emptyLabel: 'Brak logo', filledLabel: 'Logo ustawione', removeLabel: 'Usuń logo' }) %>
       <label>Strona www<input type="text" name="website_url" id="fWebsiteUrl" placeholder="https://…" /></label>
       <label>Kolejność<input type="number" name="sort_order" id="fSortOrder" min="0" value="0" /></label>
       <label class="v2-checkbox"><input type="checkbox" name="is_active" id="fActiveModal" value="1" checked /> Widoczny na stronie</label>
@@ -87,6 +87,7 @@
         document.getElementById('fActiveModal').checked = !!sponsor.is_active;
       }
     } else document.getElementById('modalTitle').textContent = 'Dodaj sponsora';
+    if (window.v2RefreshImageFields) window.v2RefreshImageFields(document.getElementById('sponsorModal'));
     document.getElementById('sponsorModal').classList.remove('hidden');
   }
   function closeSponsorModal() { document.getElementById('sponsorModal').classList.add('hidden'); }

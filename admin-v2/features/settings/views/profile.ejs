@@ -24,33 +24,10 @@
       <label>Imię i nazwisko<input type="text" name="name" value="<%= profile.name || '' %>" /></label>
       <label>Telefon<input type="text" name="phone" value="<%= profile.phone || '' %>" /></label>
       <label>Stanowisko<input type="text" name="position" value="<%= profile.position || '' %>" /></label>
-      <label>URL zdjęcia<input type="url" name="avatar_url" id="avatarUrl" value="<%= profile.avatar_url || '' %>" placeholder="https://res.cloudinary.com/…" /></label>
-      <div class="is-wide v2-cover-actions">
-        <% if (cloudName && uploadPreset) { %><button type="button" class="v2-button" id="uploadAvatar">⬆ Wgraj zdjęcie</button><% } %>
-      </div>
+      <%- include('../../../shared/components/image-field', { name: 'avatar_url', id: 'avatarUrl', label: 'Zdjęcie', value: profile.avatar_url || '', folder: 'ceea/admin-avatars', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
       <label class="is-wide">Opis<textarea name="bio" rows="4"><%= profile.bio || '' %></textarea></label>
       <button type="submit" class="v2-button v2-button-primary">Zapisz zmiany</button>
     </form>
   </section>
 </section>
 
-<% if (cloudName && uploadPreset) { %>
-<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
-<script>
-  document.getElementById('uploadAvatar').addEventListener('click', function () {
-    cloudinary.createUploadWidget({
-      cloudName: <%- JSON.stringify(cloudName) %>,
-      uploadPreset: <%- JSON.stringify(uploadPreset) %>,
-      folder: 'ceea/admin-avatars',
-      sources: ['local', 'url', 'camera'],
-      multiple: false,
-      maxFileSize: 5000000,
-      clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp'],
-    }, function (error, result) {
-      if (!error && result && result.event === 'success') {
-        document.getElementById('avatarUrl').value = result.info.secure_url;
-      }
-    }).open();
-  });
-</script>
-<% } %>
