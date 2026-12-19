@@ -1,0 +1,78 @@
+<section class="v2-module" aria-label="Oczekujące płatności">
+  <header class="v2-module-header">
+    <div>
+      <p class="v2-kicker">Przelewy do zaksięgowania</p>
+      <h1>Oczekujące płatności</h1>
+      <p>Tylko status „Oczekuje na przelew” — kursy i książki.</p>
+    </div>
+    <a class="v2-button" href="<%= modulePrefix %>/platnosci">Wszystkie płatności</a>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <div class="v2-summary-strip">
+    <div><span>Do zaksięgowania</span><strong><%= summary.count %></strong></div>
+    <div><span>Suma</span><strong><%= h.formatMoney(summary.amount) %></strong></div>
+    <div><span>Kursy</span><strong><%= summary.coursesCount %></strong></div>
+    <div><span>Książki</span><strong><%= summary.booksCount %></strong></div>
+  </div>
+
+  <form class="v2-filter-bar" method="GET" action="<%= modulePrefix %>/platnosci/oczekujace">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Szukaj osoby, email, tytułu…" />
+    <select name="type" aria-label="Rodzaj">
+      <% [['all','Wszystkie'],['courses','Kursy'],['books','Książki']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.type || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <button class="v2-button v2-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <section class="v2-panel v2-table-panel">
+    <div class="v2-panel-title"><h2>Lista oczekujących</h2><span><%= items.length %> pozycji</span></div>
+    <% if (!items.length) { %>
+      <p class="v2-empty-copy">Brak osób oczekujących na przelew.</p>
+    <% } else { %>
+      <div class="v2-table-wrap"><table>
+        <thead>
+          <tr>
+            <th>Osoba</th>
+            <th>Rodzaj</th>
+            <th>Szczegóły</th>
+            <th>Kwota</th>
+            <th>Od kiedy</th>
+            <th>Akcje</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% items.forEach(function (item) { %>
+            <tr>
+              <td>
+                <strong><%= item.name %></strong>
+                <small><%= item.email || item.orderNumber %></small>
+              </td>
+              <td><%= item.kind === 'course' ? 'Kurs' : 'Książki' %></td>
+              <td>
+                <%= item.detail %>
+                <small><%= item.orderNumber %></small>
+              </td>
+              <td><%= h.formatMoney(item.amount) %></td>
+              <td><%= h.formatDate(item.createdAt) %></td>
+              <td>
+                <div class="v2-sponsor-actions">
+                  <% if (adminUser && adminUser.isSuper) { %>
+                    <form method="POST" action="<%= modulePrefix %><%= item.markPaidAction %>" onsubmit="return confirm('Zaksięgować wpłatę dla <%= item.name.replace(/'/g, '’') %>? Osoba otrzyma mail z potwierdzeniem.')">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <input type="hidden" name="back" value="oczekujace" />
+                      <button class="v2-button v2-button-primary" type="submit">Zaksięguj wpłatę</button>
+                    </form>
+                  <% } else { %>
+                    <a class="v2-table-link" href="<%= modulePrefix %><%= item.href %>">Otwórz →</a>
+                  <% } %>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>

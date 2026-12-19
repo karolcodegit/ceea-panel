@@ -8,6 +8,7 @@ const {
   renderTemplate,
   fetchCourseForTemplates,
 } = require("../services/email");
+const { EMAIL_DAILY_LIMIT } = require("../services/mailUsage");
 
 // Adres testowy — "TEST" w selectach wysyła tylko tutaj
 const TEST_EMAIL = "karol.znojkiewicz@outlook.com";
@@ -66,7 +67,7 @@ router.get("/maile", adminOnly, requireAdmin, async (req, res) => {
     const courses = await fetchCourses();
     const queue = req.app.get("emailQueue");
 
-    let stats = { pending: 0, sentToday: 0, failed: 0, limit: 50 };
+    let stats = { pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT };
     if (queue && typeof queue.getStats === "function") {
       stats = await queue.getStats();
     }
@@ -88,7 +89,7 @@ router.get("/maile", adminOnly, requireAdmin, async (req, res) => {
     console.error("[GET /maile] Błąd:", err);
     render({
       courses: [],
-      stats: { pending: 0, sentToday: 0, failed: 0, limit: 50 },
+      stats: { pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT },
       logs: [],
       sent: null,
       error: err.message,
@@ -235,7 +236,7 @@ router.get("/maile/stats", adminOnly, requireAdmin, async (req, res) => {
   try {
     const queue = req.app.get("emailQueue");
     if (!queue)
-      return res.json({ pending: 0, sentToday: 0, failed: 0, limit: 50 });
+      return res.json({ pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT });
     res.json(await queue.getStats());
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -243,3 +244,4 @@ router.get("/maile/stats", adminOnly, requireAdmin, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.helpers = { fetchCourses, parseValues, TEST_EMAIL, TEST_RECIPIENT, PREVIEW_RECIPIENT };

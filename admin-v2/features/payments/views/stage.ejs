@@ -1,0 +1,81 @@
+<%
+  const items = locals.paymentsQueue || [];
+  const payment = locals.selectedPayment;
+  const participant = payment && payment.participant;
+  const v1 = (locals.adminPrefix || "/ceea-poznan-admin") + "/platnosci";
+%>
+<section class="v2-pay" aria-label="Payments triage">
+  <header class="v2-hero">
+    <div>
+      <p class="v2-kicker">Payments</p>
+      <div class="v2-title-row">
+        <h1>Verification queue</h1>
+        <% if (payment) { %><button type="button" class="v2-btn v2-btn-primary"><%= payment.dominantAction %></button><% } %>
+      </div>
+      <p class="v2-meta"><%= items.length %> requiring action · urgency first</p>
+    </div>
+    <a class="v2-quiet" href="<%= v1 %>">All payments table (V1) →</a>
+  </header>
+  <% if (!payment) { %><p class="v2-meta">Queue is empty.</p><% } else { %>
+  <div class="v2-pay-grid">
+    <aside aria-label="Queue">
+      <div class="v2-section-head"><h2>Queue</h2><p>Urgency</p></div>
+      <ul class="v2-ops">
+        <% items.forEach(function (item) { %>
+          <li>
+            <a class="v2-pay-row <%= item.id === payment.id ? 'is-selected' : '' %>" href="/v2/payments/<%= item.id %>">
+              <span class="v2-pay-top"><strong><%= item.participant.name %></strong><span class="v2-mono"><%= item.amount %></span></span>
+              <span class="v2-reason"><%= item.reason %></span>
+              <span class="v2-pay-top"><em><%= item.dominantAction %></em><small><%= item.urgencyLabel %></small></span>
+            </a>
+          </li>
+        <% }) %>
+      </ul>
+    </aside>
+    <section aria-label="Payment workspace">
+      <p class="v2-kicker">Payment workspace</p>
+      <h2><%= participant.name %> · <%= payment.reference %></h2>
+      <p class="v2-meta"><%= payment.method %> · <%= payment.status %></p>
+      <div class="v2-dominant">
+        <p class="v2-kicker">Next step</p>
+        <p class="v2-dominant-label"><%= payment.dominantAction %></p>
+        <button type="button" class="v2-btn v2-btn-primary"><%= payment.dominantAction %></button>
+        <% (payment.secondaryActions || []).forEach(function (a) { %><button type="button" class="v2-btn v2-btn-ghost"><%= a %></button><% }) %>
+        <p class="v2-note"><%= payment.note %></p>
+      </div>
+      <div class="v2-block">
+        <p class="v2-kicker">Payment details</p>
+        <dl><% (payment.details || []).forEach(function (row) { %><div><dt><%= row.label %></dt><dd><%= row.value %></dd></div><% }) %></dl>
+      </div>
+      <div class="v2-block">
+        <p class="v2-kicker">Invoice context</p>
+        <strong><%= payment.invoice.status %></strong>
+        <p class="v2-meta"><%= payment.invoice.detail %></p>
+      </div>
+      <div class="v2-block">
+        <p class="v2-kicker">Timeline</p>
+        <ul class="v2-time"><% (payment.timeline || []).forEach(function (row) { %><li><time><%= row.time %></time><p><%= row.text %></p></li><% }) %></ul>
+      </div>
+    </section>
+    <aside class="v2-context" aria-label="Participant context">
+      <p class="v2-kicker">Participant</p>
+      <a class="v2-person" href="<%= participant.href %>"><strong><%= participant.name %></strong><span><%= participant.email %></span><span><%= participant.phone %></span></a>
+      <div class="v2-block">
+        <p class="v2-kicker">Course</p>
+        <strong><%= payment.course.title %></strong>
+        <p class="v2-meta"><%= payment.course.status %></p>
+        <p class="v2-meta"><%= payment.course.seat %></p>
+      </div>
+      <div class="v2-block">
+        <p class="v2-kicker">Previous payments</p>
+        <ul class="v2-plain"><% (payment.previousPayments || []).forEach(function (row) { %><li><span><%= row.label %></span><span class="v2-mono"><%= row.value %></span></li><% }) %></ul>
+      </div>
+      <div class="v2-block">
+        <p class="v2-kicker">Related actions</p>
+        <p><a class="v2-quiet" href="<%= participant.href %>">Open participant →</a></p>
+        <p><a class="v2-quiet" href="<%= v1 %>">All payments (V1) →</a></p>
+      </div>
+    </aside>
+  </div>
+  <% } %>
+</section>

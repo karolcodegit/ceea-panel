@@ -1,0 +1,120 @@
+<section class="v2-module" aria-label="Media">
+  <header class="v2-module-header">
+    <div><p class="v2-kicker">Cloudinary · galeria</p><h1>Media</h1><p>Przeglądanie i wgrywanie zdjęć.</p></div>
+    <div class="v2-export-actions">
+      <button type="button" class="v2-button" id="testBtn">Testuj połączenie</button>
+      <% if (cloudName && uploadPreset) { %><button type="button" class="v2-button v2-button-primary" id="uploadBtn">+ Wgraj zdjęcie</button><% } %>
+    </div>
+  </header>
+
+  <% if (!cloudName || !uploadPreset) { %>
+    <p class="v2-notice is-alert"><strong>Brak konfiguracji Cloudinary.</strong> Uzupełnij <code>CLOUDINARY_CLOUD_NAME</code> i <code>CLOUDINARY_UPLOAD_PRESET</code> w env.</p>
+  <% } else if (!hasAdminApi) { %>
+    <p class="v2-notice is-warn"><strong>Galeria w trybie ograniczonym:</strong> dodaj <code>CLOUDINARY_API_KEY</code> i <code>CLOUDINARY_API_SECRET</code>, żeby przeglądać i usuwać pliki. Upload działa bez nich.</p>
+  <% } %>
+  <div id="testResult" class="v2-notice hidden"></div>
+
+  <div class="v2-module-tabs" data-media-tabs role="tablist" aria-label="Foldery">
+    <% folders.forEach(function (folder, index) { %>
+      <a href="#" class="<%= index === 0 ? 'is-active' : '' %>" data-folder="<%= folder.id %>"><%= folder.name %></a>
+    <% }) %>
+  </div>
+
+  <div id="grid" class="v2-media-grid"></div>
+  <div id="empty" class="v2-empty-copy hidden">Brak zdjęć w tym folderze.</div>
+  <div class="v2-media-more"><button id="moreBtn" class="v2-button hidden">Załaduj więcej</button></div>
+</section>
+
+<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
+<script>
+  const CLOUD = <%- JSON.stringify(cloudName) %>;
+  const PRESET = <%- JSON.stringify(uploadPreset) %>;
+  const HAS_API = <%- JSON.stringify(hasAdminApi) %>;
+  const PREFIX = "<%= modulePrefix %>";
+  let currentFolder = '';
+  let nextCursor = null;
+  const grid = document.getElementById('grid');
+  const moreBtn = document.getElementById('moreBtn');
+  const emptyEl = document.getElementById('empty');
+  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  async function load(reset) {
+    if (reset) { grid.innerHTML = ''; nextCursor = null; emptyEl.classList.add('hidden'); }
+    if (!HAS_API) { emptyEl.textContent = 'Galeria wymaga CLOUDINARY_API_KEY i CLOUDINARY_API_SECRET w env.'; emptyEl.classList.remove('hidden'); return; }
+    const params = new URLSearchParams({ folder: currentFolder });
+    if (nextCursor) params.set('next_cursor', nextCursor);
+    const response = await fetch(`${PREFIX}/api/media?` + params);
+    const data = await response.json();
+    if (!response.ok) { emptyEl.textContent = data.error || 'Błąd pobierania'; emptyEl.classList.remove('hidden'); return; }
+    nextCursor = data.next_cursor;
+    moreBtn.classList.toggle('hidden', !nextCursor);
+    if (reset && data.resources.length === 0) emptyEl.classList.remove('hidden');
+    data.resources.forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'v2-panel v2-media-card';
+      card.innerHTML = `
+        <div class="v2-media-thumb"><img src="${item.thumb}" alt="${esc(item.public_id)}" loading="lazy" /></div>
+        <div class="v2-media-body">
+          <p title="${esc(item.public_id)}">${esc(item.public_id)}</p>
+          <div>
+            <button class="v2-button copyBtn" data-url="${item.url}">Kopiuj URL</button>
+            <button class="v2-button is-danger delBtn">Usuń</button>
+          </div>
+        </div>`;
+      card.querySelector('.copyBtn').addEventListener('click', async (event) => {
+        await navigator.clipboard.writeText(event.target.dataset.url);
+        event.target.textContent = 'Skopiowano!';
+        setTimeout(() => { event.target.textContent = 'Kopiuj URL'; }, 1500);
+      });
+      card.querySelector('.delBtn').addEventListener('click', async () => {
+        if (!confirm(`Usunąć zdjęcie: ${item.public_id}?`)) return;
+        const response = await fetch(`${PREFIX}/api/media/usun`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+          body: JSON.stringify({ public_id: item.public_id }),
+        });
+        const data = await response.json();
+        if (data.ok) card.remove();
+        else alert(data.error || 'Błąd usuwania');
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  document.querySelectorAll('[data-media-tabs] a').forEach((tab) => tab.addEventListener('click', (event) => {
+    event.preventDefault();
+    document.querySelectorAll('[data-media-tabs] a').forEach((item) => item.classList.remove('is-active'));
+    tab.classList.add('is-active');
+    currentFolder = tab.dataset.folder;
+    load(true);
+  }));
+  moreBtn.addEventListener('click', () => load(false));
+  document.getElementById('uploadBtn')?.addEventListener('click', () => {
+    if (!window.cloudinary) return alert('Widget Cloudinary nie załadował się.');
+    cloudinary.createUploadWidget({
+      cloudName: CLOUD,
+      uploadPreset: PRESET,
+      folder: currentFolder === '' ? 'ogolne' : currentFolder,
+      sources: ['local', 'url', 'camera'],
+      multiple: true,
+      maxFileSize: 8000000,
+      clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp', 'svg', 'pdf'],
+    }, (error, result) => { if (!error && result && result.event === 'success') setTimeout(() => load(true), 800); }).open();
+  });
+  document.getElementById('testBtn').addEventListener('click', async () => {
+    const box = document.getElementById('testResult');
+    box.classList.remove('hidden');
+    box.textContent = 'Testowanie…';
+    const response = await fetch(`${PREFIX}/api/media/test`);
+    const data = await response.json();
+    const check = (ok, label) => `${ok ? '✅' : '❌'} ${label}`;
+    box.innerHTML = `<strong>${data.ok ? 'Cloudinary działa poprawnie' : 'Problem z Cloudinary'}</strong><br>` +
+      check(data.checks.cloudName, 'CLOUDINARY_CLOUD_NAME') + '<br>' +
+      check(data.checks.uploadPreset, 'CLOUDINARY_UPLOAD_PRESET') + '<br>' +
+      check(data.checks.apiKey, 'CLOUDINARY_API_KEY') + '<br>' +
+      check(data.checks.apiSecret, 'CLOUDINARY_API_SECRET') + '<br>' +
+      check(data.checks.adminApi, 'Admin API') + (data.message ? `<small>${esc(data.message)}</small>` : '');
+    box.className = 'v2-notice ' + (data.ok ? 'is-ok' : 'is-alert');
+  });
+  load(true);
+</script>

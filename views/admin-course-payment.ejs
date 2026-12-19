@@ -55,6 +55,23 @@
         if (/^(nie|no)$/i.test(s)) return 'Nie';
         return s;
       };
+      // imageConsent: true = zgoda na wizerunek.
+      // Legacy wyrazamZgode / imageConsentRefused: true = opt-out („Nie wyrażam zgody na wizerunek”).
+      // Brak pola = opt-out niezaznaczony → wizerunek Tak. RODO NIGDY z tych pól.
+      const hasBool = (v) => v === true || v === false || v === 'true' || v === 'false';
+      const asBool = (v) => v === true || v === 'true';
+      const resolveImageConsent = () => {
+        const modern = plGet('ImageConsent','imageConsent');
+        if (hasBool(modern)) return asBool(modern);
+        const refused = plGet('ImageConsentRefused','imageConsentRefused','WyrazamZgode','wyrazamZgode');
+        if (hasBool(refused)) return !asBool(refused);
+        return true; // niezaznaczony opt-out
+      };
+      const resolveDataProcessingConsent = () => {
+        const v = plGet('DataProcessingConsent','dataProcessingConsent');
+        if (hasBool(v)) return asBool(v);
+        return true; // zapis na kurs ⇒ RODO; nie brać z checkboxa wizerunku
+      };
       const payloadVal = (v) => {
         if (v === null || v === undefined) return '';
         if (typeof v === 'boolean') return v ? 'Tak' : 'Nie';
@@ -62,10 +79,24 @@
         if (typeof v === 'object') return JSON.stringify(v);
         return String(v);
       };
-      const prettyKey = (k) => k
-        .replace(/([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])/g, '$1 $2')
-        .replace(/[_-]+/g, ' ')
-        .replace(/^./, ch => ch.toUpperCase());
+      // Polskie etykiety — nie pokazywać surowych camelCase (np. „Image Consent”).
+      const FIELD_LABELS = {
+        imageConsent: 'Zgoda na utrwalanie wizerunku',
+        ImageConsent: 'Zgoda na utrwalanie wizerunku',
+        imageConsentRefused: 'Zgoda na utrwalanie wizerunku (odmowa)',
+        ImageConsentRefused: 'Zgoda na utrwalanie wizerunku (odmowa)',
+        wyrazamZgode: 'Zgoda na utrwalanie wizerunku (odmowa)',
+        WyrazamZgode: 'Zgoda na utrwalanie wizerunku (odmowa)',
+        dataProcessingConsent: 'Zgoda na przetwarzanie danych',
+        DataProcessingConsent: 'Zgoda na przetwarzanie danych',
+      };
+      const prettyKey = (k) => {
+        if (FIELD_LABELS[k]) return FIELD_LABELS[k];
+        return k
+          .replace(/([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])/g, '$1 $2')
+          .replace(/[_-]+/g, ' ')
+          .replace(/^./, ch => ch.toUpperCase());
+      };
 
       // klucze pokazane własnymi sekcjami / kolumnami + techniczne
       const KNOWN_KEYS = [
@@ -81,6 +112,8 @@
         'Profession','profession','Birthday','birthday',
         'BaseCourseCost','baseCourseCost','PaymentFee','paymentFee',
         'WyrazamZgode','wyrazamZgode',
+        'ImageConsent','imageConsent','DataProcessingConsent','dataProcessingConsent',
+        'ImageConsentRefused','imageConsentRefused',
       ];
       const leftovers = Object.keys(pl)
         .filter(k => !KNOWN_KEYS.includes(k))
@@ -223,12 +256,13 @@
                 </div>
               <% } %>
 
-              <% if (hasAny(plGet('BaseCourseCost','baseCourseCost'), plGet('PaymentFee','paymentFee'), plGet('WyrazamZgode','wyrazamZgode'))) { %>
+              <% if (hasAny(plGet('BaseCourseCost','baseCourseCost'), plGet('PaymentFee','paymentFee'), true)) { %>
                 <h3 class="text-xs font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wide mb-2">Rozliczenie i zgody</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
                   <%- rowHtml('Cena bazowa kursu', hasAny(plGet('BaseCourseCost','baseCourseCost')) ? fmtMoney(plGet('BaseCourseCost','baseCourseCost')) : '') %>
                   <%- rowHtml('Opłata transakcyjna', hasAny(plGet('PaymentFee','paymentFee')) ? fmtMoney(plGet('PaymentFee','paymentFee')) : '') %>
-                  <%- rowHtml('Zgoda (formularz)', yesNo(plGet('WyrazamZgode','wyrazamZgode'))) %>
+                  <%- rowHtml('Zgoda na przetwarzanie danych', yesNo(resolveDataProcessingConsent())) %>
+                  <%- rowHtml('Zgoda na utrwalanie wizerunku', yesNo(resolveImageConsent())) %>
                 </div>
               <% } %>
 

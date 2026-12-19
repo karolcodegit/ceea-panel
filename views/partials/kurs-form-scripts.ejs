@@ -1,0 +1,432 @@
+<% const c = locals.course || {}; const _program = Array.isArray(c.program) ? c.program : []; const _prices = Array.isArray(c.info_prices) ? c.info_prices : []; %>
+<script>
+      // ── Dane istniejące (z serwera) ──
+      const EXISTING_PROGRAM = <%- JSON.stringify(_program) %>;
+      const EXISTING_PRICES = <%- JSON.stringify(_prices) %>;
+
+      // ── Program: dni kursu (max 3) ──
+      const daysContainer = document.getElementById('daysContainer');
+
+      
+
+      function eventRow(dayIdx, value) {
+        const div = document.createElement('div');
+        div.className = 'flex items-start gap-2';
+        div.innerHTML = `
+          <textarea name="program[${dayIdx}][events][0]" rows="2"
+            class="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm font-mono outline-none focus:border-red-400"
+            placeholder="13:45 **otwarcie**">${value || ''}</textarea>
+          <button type="button" class="rmEvent px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs shrink-0">✕</button>`;
+        div.querySelector('.rmEvent').addEventListener('click', () => {
+          div.remove();
+          reindexEvents(dayIdx);
+        });
+        return div;
+      }
+
+      function reindexEvents(dayIdx) {
+        const dayDiv = daysContainer.children[dayIdx];
+        if (!dayDiv) return;
+        dayDiv.querySelectorAll('.space-y-2 textarea').forEach((ta, j) => {
+          ta.name = `program[${dayIdx}][events][${j}]`;
+        });
+      }
+
+      function dayBlock(day, idx) {
+        const div = document.createElement('div');
+        div.className = 'border border-gray-200 dark:border-slate-700 rounded-lg p-4 space-y-3';
+        div.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold text-gray-700 dark:text-slate-300">Dzień ${idx + 1}</span>
+            <button type="button" class="rmDay text-xs text-red-600 dark:text-red-400 hover:underline">Usuń dzień</button>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Data</label>
+            <input type="date" name="program[${idx}][date]" value="${day.date || ''}"
+              class="w-full sm:w-56 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-medium text-gray-500 dark:text-slate-400">Wydarzenia</label>
+              <button type="button" class="addEvent px-2.5 py-1 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs font-medium hover:bg-gray-200">+ Dodaj wydarzenie</button>
+            </div>
+            <div class="space-y-2"></div>
+          </div>`;
+        div.querySelector('.rmDay').addEventListener('click', () => { div.remove(); reindexDays(); });
+        div.querySelector('.addEvent').addEventListener('click', () => {
+          div.querySelector('.space-y-2').appendChild(eventRow(idx, ''));
+          reindexEvents(idx);
+        });
+
+        // istniejące wydarzenia (tablica LUB stary string po liniach)
+        const list = div.querySelector('.space-y-2');
+        let existing = day.events;
+        if (typeof existing === 'string') existing = existing.split('\n');
+        (Array.isArray(existing) && existing.length ? existing : ['']).forEach(e => {
+          list.appendChild(eventRow(idx, (e || '').trim()));
+        });
+        reindexEvents(idx);
+        return div;
+      }
+
+      function reindexDays() {
+        [...daysContainer.children].forEach((div, i) => {
+          div.querySelector('span').textContent = `Dzień ${i + 1}`;
+          div.querySelector('input[type=date]').name = `program[${i}][date]`;
+          reindexEvents(i);
+        });
+        document.getElementById('addDayBtn').disabled = daysContainer.children.length >= 3;
+      }
+
+      (EXISTING_PROGRAM.length ? EXISTING_PROGRAM : [{ date: '', events: [] }]).forEach((d, i) => {
+        if (i < 3) daysContainer.appendChild(dayBlock(d, i));
+      });
+      document.getElementById('addDayBtn').addEventListener('click', () => {
+        if (daysContainer.children.length >= 3) return;
+        daysContainer.appendChild(dayBlock({}, daysContainer.children.length));
+        reindexDays();
+      });
+
+      
+      // ── Ceny hotelowe ──
+      const pricesContainer = document.getElementById('pricesContainer');
+
+      function reindexPrices() {
+        [...pricesContainer.children].forEach((div, i) => {
+          div.querySelectorAll('input')[0].name = `price_option[${i}][price]`;
+          div.querySelectorAll('input')[1].name = `price_option[${i}][room]`;
+        });
+      }
+
+      function priceRow(p) {
+        const div = document.createElement('div');
+        div.className = 'flex items-center gap-2';
+        div.innerHTML = `
+          <input type="text" name="price_option[0][price]" value="${p.price ?? ''}" placeholder="Cena (zł)" inputmode="numeric"
+            class="w-32 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+          <input type="text" name="price_option[0][room]" value="${p.room || ''}" placeholder="pokój jednoosobowy"
+            class="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+          <button type="button" class="rmPrice px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs">✕</button>`;
+        div.querySelector('.rmPrice').addEventListener('click', () => { div.remove(); reindexPrices(); });
+        return div;
+      }
+
+      (EXISTING_PRICES.length ? EXISTING_PRICES : []).forEach(p => pricesContainer.appendChild(priceRow(p)));
+      reindexPrices();
+      document.getElementById('addPriceBtn').addEventListener('click', () => {
+        pricesContainer.appendChild(priceRow({}));
+        reindexPrices();
+      });
+
+
+      // ── Dane istniejące: posiłki i dania ──
+      const EXISTING_MEALS = <%- JSON.stringify(Array.isArray(c.meal_options) ? c.meal_options : []) %>;
+      const EXISTING_DISHES = <%- JSON.stringify(Array.isArray(c.dishes) ? c.dishes : []) %>;
+
+      const mealsContainer = document.getElementById('mealsContainer');
+
+
+      function reindexMeals() {
+        [...mealsContainer.children].forEach((div, i) => {
+          const inputs = div.querySelectorAll('input');
+          inputs[0].name = `meal_option[${i}][label]`;
+          inputs[1].name = `meal_option[${i}][price]`;
+          inputs[2].name = `meal_option[${i}][available]`;
+        });
+      }
+
+
+      function mealRow(m) {
+        const div = document.createElement('div');
+        div.className = 'flex flex-wrap items-center gap-2';
+        div.innerHTML = `
+          <input type="text" name="meal_option[0][label]" value="${m.label || ''}" placeholder="Obiad (zupa i danie główne) - dwa dni"
+            class="flex-1 min-w-[220px] px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+          <input type="text" name="meal_option[0][price]" value="${m.price ?? ''}" placeholder="180" inputmode="numeric"
+            class="w-28 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+          <label class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400 cursor-pointer">
+            <input type="checkbox" name="meal_option[0][available]" value="1" class="w-4 h-4 accent-red-600" ${m.available ? 'checked' : ''}> dostępne
+          </label>
+          <button type="button" class="rmMeal px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs">✕</button>`;
+        div.querySelector('.rmMeal').addEventListener('click', () => { div.remove(); reindexMeals(); });
+        return div;
+      }
+
+
+      (EXISTING_MEALS.length ? EXISTING_MEALS : []).forEach(m => mealsContainer.appendChild(mealRow(m)));
+      reindexMeals();
+      document.getElementById('addMealBtn').addEventListener('click', () => {
+        mealsContainer.appendChild(mealRow({}));
+        reindexMeals();
+      });
+
+      function reindexDishes() {
+        [...dishesContainer.children].forEach((div, i) => {
+          div.querySelector('input').name = `dish[${i}][name]`;
+        });
+      }
+
+      const dishesContainer = document.getElementById('dishesContainer');
+      function dishRow(d) {
+        const div = document.createElement('div');
+        div.className = 'flex items-center gap-2';
+        div.innerHTML = `
+          <input type="text" name="dish[0][name]" value="${d.name || ''}" placeholder="Danie wegetariańskie"
+            class="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
+          <button type="button" class="rmDish px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs">✕</button>`;
+        div.querySelector('.rmDish').addEventListener('click', () => { div.remove(); reindexDishes(); });
+        return div;
+      }
+      (EXISTING_DISHES.length ? EXISTING_DISHES : []).forEach(d => dishesContainer.appendChild(dishRow(d)));
+      reindexDishes();
+      document.getElementById('addDishBtn').addEventListener('click', () => {
+        dishesContainer.appendChild(dishRow({}));
+        reindexDishes();
+      });
+    </script>
+  
+<%
+  const cdnCloud = locals.cloudName || "";
+  const cdnPreset = locals.uploadPreset || "";
+%>
+
+<% if (cdnCloud && cdnPreset) { %>
+<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
+<% } %>
+<script>
+(function () {
+  // ══════════ 1) Upload zdjęć do Cloudinary (folder ceea/courses) ══════════
+  var CDN_CLOUD = <%- JSON.stringify(cdnCloud) %>;
+  var CDN_PRESET = <%- JSON.stringify(cdnPreset) %>;
+
+  function makeUploader(input) {
+    return function () {
+      if (!window.cloudinary) { alert('Widget Cloudinary niedostępny (brak cloudName/uploadPreset w env).'); return; }
+      cloudinary.createUploadWidget(
+        {
+          cloudName: CDN_CLOUD,
+          uploadPreset: CDN_PRESET,
+          folder: 'ceea/courses',
+          sources: ['local', 'url', 'camera'],
+          multiple: false,
+          maxFileSize: 5000000,
+          clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp'],
+        },
+        function (error, result) {
+          if (!error && result && result.event === 'success') {
+            input.value = result.info.secure_url;
+            updatePreview(input);
+          }
+        }
+      ).open();
+    };
+  }
+
+  function updatePreview(input) {
+    var box = document.getElementById('preview-' + input.name);
+    if (!box) return;
+    box.innerHTML = input.value
+      ? '<img src="' + input.value + '" alt="podgląd" class="mt-2 h-28 rounded-lg object-cover border border-gray-200 dark:border-slate-700" />'
+      : '';
+  }
+
+  ['image_url', 'info_image_url', 'hotel_image_url'].forEach(function (name) {
+    var input = document.querySelector('input[name="' + name + '"]');
+    if (!input) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'flex items-center gap-2 mt-2';
+    wrap.innerHTML =
+      '<button type="button" class="upBtn px-3 py-1.5 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs font-medium hover:bg-gray-200">⬆ Wgraj do Cloudinary</button>' +
+      '<button type="button" class="rmBtn px-3 py-1.5 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 rounded-lg text-xs font-medium hover:bg-red-100">Usuń zdjęcie</button>';
+    input.parentNode.appendChild(wrap);
+    var prev = document.createElement('div');
+    prev.id = 'preview-' + name;
+    input.parentNode.appendChild(prev);
+    wrap.querySelector('.upBtn').addEventListener('click', makeUploader(input));
+    wrap.querySelector('.rmBtn').addEventListener('click', function () {
+      if (confirm('Usunąć zdjęcie z kursu? (Plik zostanie w Cloudinary – skasuj go ręcznie w Media Library, jeśli niepotrzebny.)')) {
+        input.value = ''; updatePreview(input);
+      }
+    });
+    input.addEventListener('input', function () { updatePreview(input); });
+    updatePreview(input);
+  });
+
+  // ══════════ 2) Lekki edytor markdown: pasek narzędzi + podgląd ══════════
+  function mdToHtml(src) {
+    function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    var lines = esc(src).split('\n');
+    var html = '', list = null;
+    function inline(s) {
+      return s
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+        .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+        .replace(/\[([^\]]+)\]\((https?:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-blue-600 dark:text-blue-400 underline">$1</a>');
+    }
+    function closeList() { if (list) { html += '</' + list + '>'; list = null; } }
+    lines.forEach(function (raw) {
+      var line = raw.trim();
+      var m;
+      if ((m = line.match(/^[-*]\s+(.+)/))) {
+        if (list !== 'ul') { closeList(); html += '<ul class="list-disc pl-5 my-2 space-y-1">'; list = 'ul'; }
+        html += '<li>' + inline(m[1]) + '</li>';
+      } else if ((m = line.match(/^\d+[.)]\s+(.+)/))) {
+        if (list !== 'ol') { closeList(); html += '<ol class="list-decimal pl-5 my-2 space-y-1">'; list = 'ol'; }
+        html += '<li>' + inline(m[1]) + '</li>';
+      } else {
+        closeList();
+        html += line ? '<p class="my-2">' + inline(line) + '</p>' : '';
+      }
+    });
+    closeList();
+    return html || '<p class="text-gray-400 italic">(pusto)</p>';
+  }
+
+  function wrapSelection(ta, before, after, placeholder) {
+    var s = ta.selectionStart, e = ta.selectionEnd;
+    var sel = ta.value.slice(s, e) || placeholder;
+    ta.value = ta.value.slice(0, s) + before + sel + after + ta.value.slice(e);
+    ta.focus();
+    ta.selectionStart = s + before.length;
+    ta.selectionEnd = s + before.length + sel.length;
+    ta.dispatchEvent(new Event('input'));
+  }
+  window.openMdLink = function (ta) {
+    window._mdTarget = ta;
+    document.getElementById('mdlText').value = '';
+    document.getElementById('mdlUrl').value = '';
+    document.getElementById('mdlHref').value = '';
+    document.getElementById('mdlPrev').innerHTML = '';
+    document.getElementById('mdLinkModal').classList.remove('hidden');
+    document.getElementById('mdLinkModal').classList.add('flex');
+    setTimeout(function () { document.getElementById('mdlText').focus(); }, 50);
+  };
+  window.closeMdLink = function () {
+    document.getElementById('mdLinkModal').classList.add('hidden');
+    document.getElementById('mdLinkModal').classList.remove('flex');
+  };
+  window.insertMdLink = function () {
+    var ta = window._mdTarget;
+    var text = document.getElementById('mdlText').value.trim();
+    var url = document.getElementById('mdlUrl').value.trim();
+    if (!url) { alert('Podaj adres URL.'); return; }
+    var href = (document.getElementById('mdlHref').value || '').trim();
+    var snippet = '![' + text + '](' + url + ')';
+    if (href) snippet = '[' + snippet + '](' + href + ')';
+    if (ta) {
+      var s = ta.selectionStart, e = ta.selectionEnd;
+      ta.value = ta.value.slice(0, s) + snippet + ta.value.slice(e);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = s + snippet.length;
+      ta.dispatchEvent(new Event('input'));
+    }
+    window.closeMdLink();
+  };
+  // ── Galeria: wybór istniejącego zdjęcia z modułu Media ──
+  window.openGallery = function () {
+    document.getElementById('galleryModal').classList.remove('hidden');
+    document.getElementById('galleryModal').classList.add('flex');
+    loadGal(document.getElementById('galSearch').value || '');
+  };
+  window.closeGallery = function () {
+    document.getElementById('galleryModal').classList.add('hidden');
+    document.getElementById('galleryModal').classList.remove('flex');
+  };
+  function loadGal(q) {
+    var grid = document.getElementById('galGrid');
+    grid.innerHTML = '<p class="col-span-full text-sm text-gray-400 py-8 text-center">Ładowanie…</p>';
+    fetch('<%= adminPrefix %>/api/media?max=100')
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.resources) { grid.innerHTML = '<p class="col-span-full text-sm text-red-500 py-8 text-center">' + (j.error || 'Błąd') + '</p>'; return; }
+        var items = j.resources.filter(function (x) {
+          return !q || x.public_id.toLowerCase().indexOf(q.toLowerCase()) !== -1;
+        });
+        if (!items.length) { grid.innerHTML = '<p class="col-span-full text-sm text-gray-400 py-8 text-center">Brak zdjęć.</p>'; return; }
+        grid.innerHTML = '';
+        items.forEach(function (x) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'group relative aspect-[4/3] rounded-lg overflow-hidden border border-gray-200 dark:border-slate-700 hover:border-red-400 focus:outline-none';
+          b.innerHTML =
+            '<img src="' + x.thumb + '" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />' +
+            '<span class="absolute bottom-0 left-0 right-0 text-[10px] font-mono bg-black/50 text-white px-1 py-0.5 truncate">' + x.public_id + '</span>';
+          b.addEventListener('click', function () {
+            document.getElementById('mdlUrl').value = x.url;
+            document.getElementById('mdlPrev').innerHTML =
+              '<img src="' + x.thumb + '" class="h-10 rounded border border-gray-200 dark:border-slate-700" />';
+            window.closeGallery();
+          });
+          grid.appendChild(b);
+        });
+      })
+      .catch(function (e) {
+        grid.innerHTML = '<p class="col-span-full text-sm text-red-500 py-8 text-center">' + e.message + '</p>';
+      });
+  }
+  document.getElementById('galSearch').addEventListener('input', function () {
+    loadGal(this.value);
+  });
+  document.getElementById('mdlUpload').addEventListener('click', function () {
+    if (!window.cloudinary) { alert('Widget Cloudinary niedostępny.'); return; }
+    cloudinary.createUploadWidget(
+      { cloudName: CDN_CLOUD, uploadPreset: CDN_PRESET, folder: 'courses', multiple: false,
+        maxFileSize: 20000000, clientAllowedFormats: ['jpg','jpeg','png','webp','svg','gif','pdf','mp4','mov'] },
+      function (err, res) {
+        if (!err && res && res.event === 'success') {
+          document.getElementById('mdlUrl').value = res.info.secure_url;
+          document.getElementById('mdlPrev').innerHTML =
+            '<img src="' + res.info.secure_url.replace('/upload/', '/upload/w_160,h_80,c_fit/') +
+            '" class="h-14 rounded border border-gray-200 dark:border-slate-700" />';
+        }
+      }
+    ).open();
+  });
+  document.getElementById('mdlCancel').addEventListener('click', window.closeMdLink);
+  document.getElementById('mdlInsert').addEventListener('click', window.insertMdLink);
+  document.getElementById('mdlPick').addEventListener('click', function () {
+    window.openGallery();
+  });
+
+  document.querySelectorAll('textarea.md').forEach(function (ta) {
+    // pasek narzędzi
+    var bar = document.createElement('div');
+    bar.className = 'flex flex-wrap items-center gap-1 mb-1';
+    bar.innerHTML =
+      '<button type="button" data-md="b" class="px-2.5 py-1 bg-gray-100 dark:bg-slate-700 rounded text-xs font-bold hover:bg-gray-200" title="Pogrubienie"><strong>B</strong></button>' +
+      '<button type="button" data-md="i" class="px-2.5 py-1 bg-gray-100 dark:bg-slate-700 rounded text-xs italic hover:bg-gray-200" title="Kursywa"><em>I</em></button>' +
+      '<button type="button" data-md="s" class="px-2.5 py-1 bg-gray-100 dark:bg-slate-700 rounded text-xs line-through hover:bg-gray-200" title="Przekreślenie"><s>S</s></button>' +
+      '<button type="button" data-md="link" class="px-2.5 py-1 bg-gray-100 dark:bg-slate-700 rounded text-xs hover:bg-gray-200" title="Link">🔗 link</button>' +
+      '<button type="button" data-md="list" class="px-2.5 py-1 bg-gray-100 dark:bg-slate-700 rounded text-xs hover:bg-gray-200" title="Lista">≡ lista</button>' +
+      '<button type="button" data-md="prev" class="ml-auto px-2.5 py-1 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded text-xs font-medium hover:bg-blue-100">Podgląd</button>';
+    ta.parentNode.insertBefore(bar, ta);
+
+    // podgląd
+    var prev = document.createElement('div');
+    prev.className = 'hidden mt-2 p-4 bg-gray-50 dark:bg-slate-900/60 border border-gray-200 dark:border-slate-700 rounded-lg text-sm text-gray-800 dark:text-slate-200';
+    ta.parentNode.insertBefore(prev, ta.nextSibling);
+
+    bar.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-md]');
+      if (!btn) return;
+      var mode = btn.dataset.md;
+      if (mode === 'prev') {
+        var show = prev.classList.toggle('hidden');
+        btn.textContent = show ? 'Podgląd' : 'Ukryj podgląd';
+        if (!show) prev.innerHTML = mdToHtml(ta.value);
+        return;
+      }
+      if (mode === 'b') wrapSelection(ta, '**', '**', 'pogrubiony tekst');
+      if (mode === 'i') wrapSelection(ta, '*', '*', 'kursywa');
+      if (mode === 's') wrapSelection(ta, '~~', '~~', 'przekreślenie');
+      if (mode === 'link') { openMdLink(ta); return; }
+      if (mode === 'list') {
+        var lineStart = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+        ta.value = ta.value.slice(0, lineStart) + '- ' + ta.value.slice(lineStart);
+        ta.dispatchEvent(new Event('input'));
+      }
+    });
+  });
+})();
+</script>

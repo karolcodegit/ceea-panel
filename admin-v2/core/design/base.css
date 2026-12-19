@@ -1,0 +1,136 @@
+:root {
+  --ink: #18212b;
+  --muted: #68737e;
+  --faint: #8d96a0;
+  --bg: #f3f2ed;
+  --elev: #fdfcf9;
+  --soft: #e9e8e2;
+  --line: rgba(24, 33, 43, 0.11);
+  --line-strong: rgba(24, 33, 43, 0.18);
+  --brand: #163f6b;
+  --brand-soft: rgba(22, 63, 107, 0.09);
+  --accent: #bd3732;
+  --accent-soft: rgba(189, 55, 50, 0.09);
+  --warn: #936100;
+  --warn-soft: rgba(147, 97, 0, 0.1);
+  --ok: #27714f;
+  --ok-soft: rgba(39, 113, 79, 0.1);
+  --sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --serif: "Newsreader", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --dock: 15rem;
+  --shadow: 0 20px 55px rgba(24, 33, 43, 0.08);
+  --glow-one: rgba(73, 125, 177, 0.30);
+  --glow-two: rgba(190, 71, 61, 0.14);
+  --glow-three: rgba(61, 133, 113, 0.13);
+  --texture-line: rgba(22, 63, 107, 0.025);
+}
+
+html.v2-dark {
+  --ink: #edf1f2;
+  --muted: #a1abb3;
+  --faint: #78838d;
+  --bg: #0d1217;
+  --elev: #131a21;
+  --soft: #1b242c;
+  --line: rgba(237, 241, 242, 0.1);
+  --line-strong: rgba(237, 241, 242, 0.18);
+  --brand: #a8c9e8;
+  --brand-soft: rgba(168, 201, 232, 0.1);
+  --accent: #ef7c73;
+  --accent-soft: rgba(239, 124, 115, 0.11);
+  --warn: #e2b968;
+  --warn-soft: rgba(226, 185, 104, 0.11);
+  --ok: #80c9a3;
+  --ok-soft: rgba(128, 201, 163, 0.11);
+  --shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  --glow-one: rgba(83, 135, 190, 0.20);
+  --glow-two: rgba(211, 83, 74, 0.11);
+  --glow-three: rgba(74, 145, 127, 0.09);
+  --texture-line: rgba(237, 241, 242, 0.018);
+}
+
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+html.v2-dark { color-scheme: dark; }
+body.v2-body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 60% 48% at 100% 0%, var(--glow-one), transparent 72%),
+    radial-gradient(ellipse 48% 42% at 0% 100%, var(--glow-two), transparent 72%),
+    radial-gradient(ellipse 42% 38% at 45% 48%, var(--glow-three), transparent 76%),
+    repeating-linear-gradient(135deg, var(--texture-line) 0, var(--texture-line) 1px, transparent 1px, transparent 36px);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+body.v2-command-open, body.v2-drawer-open { overflow: hidden; }
+a { color: inherit; }
+button, input, select { font: inherit; }
+button { color: inherit; }
+.v2-icon { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; }
+.v2-kicker {
+  margin: 0 0 0.35rem;
+  color: var(--faint);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.v2-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+img.v2-logo-dark { display: none; }
+html.v2-dark img.v2-logo-light { display: none; }
+html.v2-dark img.v2-logo-dark { display: block; }
+.v2-skip {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 200;
+  transform: translateY(-150%);
+  background: var(--ink);
+  color: var(--elev);
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  text-decoration: none;
+}
+.v2-skip:focus { transform: none; }
+.v2-btn, .v2-button {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  border-radius: 999px;
+  padding: 0.65rem 1.05rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.v2-button-primary { background: var(--brand); color: #fff; }
+html.v2-dark .v2-button-primary { color: #0d1217; }
+.v2-btn:focus-visible, a:focus-visible, button:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.is-warn { color: var(--warn) !important; }
+.is-ok { color: var(--ok) !important; }
+.is-alert { color: var(--accent) !important; }
+.v2-quiet { color: var(--muted); text-decoration: none; font-size: 0.82rem; }
+.v2-quiet:hover { color: var(--ink); }

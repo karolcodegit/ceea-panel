@@ -1,4 +1,4 @@
-// services/emailQueue.js — kolejka wysyłki maili (dławienie: 1 mail / 45 s, limit dzienny)
+// services/emailQueue.js — kolejka wysyłki maili (tick 45 s; hard caps: hour + day)
 // Transport: services/mailer.js (Polpo Mail SMTP only).
 // Schemat bez zmian: email_queue (recipient_email, subject, body_html, body_text, status,
 // attempts, scheduled_at, error_message, sent_at), email_logs, email_daily_stats.
@@ -7,8 +7,15 @@
 // pusty wynik daje 200 + [], a nie 406 (PostgREST zwraca 406 dla pojedynczego
 // selecta bez wierszy), więc logi Supabase przestają pokazywać false-warnings.
 const { sendMail } = require("./mailer");
+const {
+  bumpEmailDailyStats,
+  EMAIL_DAILY_LIMIT,
+  POLPO_MAILBOX_HOUR_LIMIT,
+} = require("./mailUsage");
 
-const DAILY_LIMIT = Number(process.env.EMAIL_DAILY_LIMIT || 100);
+const DAILY_LIMIT = EMAIL_DAILY_LIMIT;
+const HOURLY_LIMIT = POLPO_MAILBOX_HOUR_LIMIT;
+/** Tick interval; hard caps below enforce Polpo mailbox 50/h + 200/day. */
 const DELAY_MS = 45000;
 
 class EmailQueue {
@@ -50,6 +57,18 @@ class EmailQueue {
     return data?.[0]?.count ?? 0;
   }
 
+  /** Sent via this queue in the last rolling hour (Polpo mailbox 50/h). */
+  async getHourlyCount() {
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count, error } = await this.supabase
+      .from("email_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "sent")
+      .gte("sent_at", since);
+    if (error) throw error;
+    return count || 0;
+  }
+
   async process() {
     if (this.processing) return;
     this.processing = true;
@@ -60,6 +79,12 @@ class EmailQueue {
       const daily = await this.getDailyCount();
       if (daily >= DAILY_LIMIT) {
         console.log(`[EmailQueue] Limit dzienny osiągnięty (${DAILY_LIMIT})`);
+        return;
+      }
+
+      const hourly = await this.getHourlyCount();
+      if (hourly >= HOURLY_LIMIT) {
+        console.log(`[EmailQueue] Limit godzinowy osiągnięty (${HOURLY_LIMIT}/h)`);
         return;
       }
 
@@ -91,26 +116,10 @@ class EmailQueue {
         .update({ status: "sent", sent_at: now })
         .eq("id", mail.id);
 
-      const today = now.split("T")[0];
-
-      // Inkrementacja licznika dziennego (bez RPC, bezpieczne przy 1 mailu co 45s)
-      const { data: existingRows } = await this.supabase
-        .from("email_daily_stats")
-        .select("count")
-        .eq("date", today)
-        .limit(1);
-
-      const existing = existingRows?.[0];
-
-      if (existing) {
-        await this.supabase
-          .from("email_daily_stats")
-          .update({ count: existing.count + 1 })
-          .eq("date", today);
-      } else {
-        await this.supabase
-          .from("email_daily_stats")
-          .insert({ date: today, count: 1 });
+      try {
+        await bumpEmailDailyStats(this.supabase);
+      } catch (bumpErr) {
+        console.error("[EmailQueue] bumpEmailDailyStats:", bumpErr.message);
       }
 
       await this.supabase.from("email_logs").insert({

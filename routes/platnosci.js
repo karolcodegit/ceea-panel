@@ -1154,3 +1154,17 @@ router.post("/platnosci/kursy/:id/edytuj", adminOnly, requireAdmin, async (req, 
 
 router.ensureShipmentHandler = ensureShipmentHandler;
 module.exports = router;
+module.exports.helpers = {
+  autoParcelSize,
+  deliveryKindOf,
+  shipmentIdOf,
+  saveShipmentToOrder,
+  clearShipmentFromOrder,
+  autoCreateShipment,
+  trySendMail,
+  notifyLabelReady,
+  ensureShipmentAfterPaid,
+  shipMsgFromAuto,
+  bookInvoiceItems,
+  bookInvoiceDefaults,
+};

@@ -22,6 +22,15 @@ module.exports = [
     hidden: true,
   },
   {
+    key: "dashboard2",
+    name: "Dashboard 2",
+    path: "/dashboard2",
+    icon: "home",
+    desc: "Podgląd Admin V2 — kolejka płatności i uczestnik",
+    status: "ready",
+    hidden: true,
+  },
+  {
     key: "kursy",
     name: "Kursy",
     path: "/kursy",
@@ -50,8 +59,8 @@ module.exports = [
     name: "Maile",
     path: "/maile",
     icon: "envelope",
-    desc: "Wysyłka wiadomości do uczestników kursów",
-    status: "ready", // wysyłka działa, planowana rozbudowa (masówki, automatyzacje)
+    desc: "Wysyłka, kolejka i limity Polpo (skrzynka 200/24h)",
+    status: "ready",
   },
   // {
   //   key: "certyfikaty",

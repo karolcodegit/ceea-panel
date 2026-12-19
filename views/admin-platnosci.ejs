@@ -862,7 +862,35 @@
              if (/^(nie|no)$/i.test(s)) return 'Nie';
              return s;
            };
+           // imageConsent: true = zgoda na wizerunek.
+           // Legacy wyrazamZgode / imageConsentRefused: true = opt-out wizerunku.
+           // Brak pola = opt-out niezaznaczony → wizerunek Tak. RODO nigdy z tych pól.
+           const hasBool = (v) => v === true || v === false || v === 'true' || v === 'false';
+           const asBool = (v) => v === true || v === 'true';
+           const resolveImageConsent = (pl) => {
+             const modern = plGet(pl,'ImageConsent','imageConsent');
+             if (hasBool(modern)) return asBool(modern);
+             const refused = plGet(pl,'ImageConsentRefused','imageConsentRefused','WyrazamZgode','wyrazamZgode');
+             if (hasBool(refused)) return !asBool(refused);
+             return true;
+           };
+           const resolveDataProcessingConsent = (pl) => {
+             const v = plGet(pl,'DataProcessingConsent','dataProcessingConsent');
+             if (hasBool(v)) return asBool(v);
+             return true;
+           };
+           const FIELD_LABELS = {
+             imageConsent: 'Zgoda na utrwalanie wizerunku',
+             ImageConsent: 'Zgoda na utrwalanie wizerunku',
+             imageConsentRefused: 'Zgoda na utrwalanie wizerunku (odmowa)',
+             ImageConsentRefused: 'Zgoda na utrwalanie wizerunku (odmowa)',
+             wyrazamZgode: 'Zgoda na utrwalanie wizerunku (odmowa)',
+             WyrazamZgode: 'Zgoda na utrwalanie wizerunku (odmowa)',
+             dataProcessingConsent: 'Zgoda na przetwarzanie danych',
+             DataProcessingConsent: 'Zgoda na przetwarzanie danych',
+           };
            function prettyKey(k) {
+             if (FIELD_LABELS[k]) return FIELD_LABELS[k];
              return k
                .replace(/([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])/g, '$1 $2')
                .replace(/[_-]+/g, ' ')
@@ -899,6 +927,8 @@
              'Profession','profession','Birthday','birthday',
              'BaseCourseCost','baseCourseCost','PaymentFee','paymentFee',
              'WyrazamZgode','wyrazamZgode',
+             'ImageConsent','imageConsent','DataProcessingConsent','dataProcessingConsent',
+             'ImageConsentRefused','imageConsentRefused',
            ];
            // Cokolwiek nowego pojawi się kiedyś w formularzu — wpadnie tutaj,
            // w formacie „Klucz: wartość; Klucz: wartość".
@@ -922,7 +952,8 @@
                 'PWZ','Specjalista','Rok specjalizacji','Zawód','Data urodzenia',
                 'Adres','Kod pocztowy','Miasto',
                 'Faktura','Nr faktury','Faktura: nazwa','Faktura: NIP','Faktura: adres',
-                'Cena bazowa kursu (zł)','Opłata transakcyjna (zł)','Zgoda (formularz)','Pozostałe pola formularza'],
+                'Cena bazowa kursu (zł)','Opłata transakcyjna (zł)',
+                'Zgoda na przetwarzanie danych','Zgoda na utrwalanie wizerunku','Pozostałe pola formularza'],
                rows: rows.map(p => {
                  const pl = p.payload || {};
                  const d = invoiceData(p);
@@ -963,7 +994,8 @@
                    d.name, d.nip, invAddr,
                    csvNum(plGet(pl,'BaseCourseCost','baseCourseCost')),
                    csvNum(plGet(pl,'PaymentFee','paymentFee')),
-                   yesNo(plGet(pl,'WyrazamZgode','wyrazamZgode')),
+                   yesNo(resolveDataProcessingConsent(pl)),
+                   yesNo(resolveImageConsent(pl)),
                    payloadLeftovers(pl),
                  ];
                }),

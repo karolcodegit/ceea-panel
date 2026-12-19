@@ -1,0 +1,88 @@
+<section class="v2-module" aria-label="Ustawienia">
+  <header class="v2-module-header">
+    <div><p class="v2-kicker">Firma · klucze · kopie</p><h1>Ustawienia</h1><p>Dane firmy, klucze API i eksport danych.</p></div>
+    <div class="v2-export-actions">
+      <a class="v2-button" href="<%= modulePrefix %>/ustawienia/eksport">Eksport backupu JSON</a>
+    </div>
+  </header>
+
+  <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
+
+  <section class="v2-panel v2-form-panel">
+    <div class="v2-panel-title"><h2>Dane firmy</h2></div>
+    <form method="POST" action="<%= modulePrefix %>/ustawienia/firma" class="v2-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <label>Nazwa firmy<input type="text" name="name_company" value="<%= company?.name_company || '' %>" /></label>
+      <label>Email<input type="email" name="email" value="<%= company?.email || '' %>" /></label>
+      <label class="is-wide">Opis<textarea name="description" rows="3"><%= company?.description || '' %></textarea></label>
+      <label>Ulica<input type="text" name="street" value="<%= company?.street || '' %>" /></label>
+      <label>Numer domu<input type="text" name="number_home" value="<%= company?.number_home || '' %>" /></label>
+      <label>Kod pocztowy<input type="text" name="zip_code" value="<%= company?.zip_code || '' %>" /></label>
+      <label>Miasto<input type="text" name="city" value="<%= company?.city || '' %>" /></label>
+      <label>REGON<input type="text" name="regon" value="<%= company?.regon || '' %>" /></label>
+      <label>NIP<input type="text" name="nip" value="<%= company?.nip || '' %>" /></label>
+      <label>KRS<input type="text" name="krs" value="<%= company?.krs || '' %>" /></label>
+      <label>Nazwa konta bankowego<input type="text" name="bank_account_name" value="<%= company?.bank_account_name || '' %>" /></label>
+      <label>Numer konta<input type="text" name="bank_account" value="<%= company?.bank_account || '' %>" /></label>
+      <label>Facebook<input type="text" name="facebook" value="<%= company?.facebook || '' %>" /></label>
+      <label>YouTube<input type="text" name="youtube" value="<%= company?.youtube || '' %>" /></label>
+      <label class="is-wide">Godziny otwarcia<input type="text" name="opening_hours" value="<%= company?.opening_hours || '' %>" /></label>
+      <button type="submit" class="v2-button v2-button-primary">Zapisz dane firmy</button>
+    </form>
+  </section>
+
+  <% if (isSuperUser) { %>
+    <section class="v2-panel v2-table-panel">
+      <div class="v2-panel-title"><h2>Klucze API</h2><span><%= keys.length %> kluczy</span></div>
+      <% if (!keys.length) { %><p class="v2-empty-copy">Brak zapisanych kluczy.</p><% } else { %>
+        <div class="v2-table-wrap"><table>
+          <thead><tr><th>Usługa</th><th>Nazwa</th><th>Wartość</th><th>Wygasa</th><th>Akcje</th></tr></thead>
+          <tbody>
+            <% keys.forEach(function (key) { %>
+              <tr>
+                <td><%= key.service %></td>
+                <td><strong><%= key.key_name %></strong><% if (key.alias) { %><small><%= key.alias %></small><% } %></td>
+                <td><code><%= key.masked %></code></td>
+                <td><%= key.expires_at ? h.formatDate(key.expires_at) : '—' %></td>
+                <td>
+                  <div class="v2-sponsor-actions">
+                    <button type="button" class="v2-button" onclick="revealKey('<%= key.id %>')">Pokaż</button>
+                    <form method="POST" action="<%= modulePrefix %>/ustawienia/klucze/<%= key.id %>/usun" onsubmit="return confirm('Usunąć klucz <%= key.key_name %>?')">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <button type="submit" class="v2-button is-danger">Usuń</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table></div>
+      <% } %>
+    </section>
+
+    <section class="v2-panel v2-form-panel">
+      <div class="v2-panel-title"><h2>Dodaj klucz</h2></div>
+      <form method="POST" action="<%= modulePrefix %>/ustawienia/klucze" class="v2-detail-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <label>Usługa<input type="text" name="service" placeholder="np. Cloudinary" required /></label>
+        <label>Nazwa klucza<input type="text" name="key_name" placeholder="API_KEY" required /></label>
+        <label>Wartość<input type="password" name="value" required /></label>
+        <label>Alias<input type="text" name="alias" /></label>
+        <label>Wygasa<input type="date" name="expires_at" /></label>
+        <label>Cel użycia<select name="targets"><option value="gatsby">Gatsby</option><option value="github">GitHub</option><option value="northflank">Northflank</option><option value="netlify">Netlify</option><option value="nodejs">Node.js</option></select></label>
+        <button type="submit" class="v2-button v2-button-primary">Dodaj klucz</button>
+      </form>
+    </section>
+  <% } %>
+</section>
+
+<script>
+  async function revealKey(id) {
+    const response = await fetch('<%= modulePrefix %>/ustawienia/klucze/' + id + '/wartosc');
+    const data = await response.json();
+    if (!data.ok) return alert(data.error || 'Nie udało się odsłonić klucza.');
+    const value = prompt('Wartość klucza (skopiuj i zamknij):', data.value);
+    if (value !== null) navigator.clipboard.writeText(data.value);
+  }
+</script>

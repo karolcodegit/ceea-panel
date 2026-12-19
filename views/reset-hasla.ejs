@@ -46,6 +46,7 @@
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <input type="hidden" name="token" value="<%= token %>">
             <input type="hidden" name="email" value="<%= email %>">
+            <input type="text" name="username" value="<%= email %>" autocomplete="username" tabindex="-1" aria-hidden="true" readonly style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
 
             <label class="block text-sm font-medium text-gray-700 dark:text-slate-200 mb-1.5" for="password">
               Nowe hasło
