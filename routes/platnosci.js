@@ -8,11 +8,12 @@ const {
   sendShipmentSentEmail,
   sendOrderCanceledEmail,
   sendCourseRemovedEmail,
+  SHIPMENT_NOTICE_EMAIL,
 } = require("../services/mailer");
 const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
+const { notifyShipmentCreated } = require("../services/shipmentNotifications");
 const CEEA_API = process.env.CEEA_API_URL;
 const CEEA_ADMIN_KEY = process.env.CEEA_ADMIN_KEY;
-const ORG_EMAIL = process.env.ORG_EMAIL || "sekretariat@ceea.org.pl";
 const PANEL_URL = process.env.PANEL_URL || "https://panel.ceea.org.pl";
 
 const {
@@ -71,6 +72,11 @@ async function saveShipmentToOrder(orderId, shipment, size) {
   };
   if (parcelSize) patch.parcel_size = parcelSize;
   await supabase.from("book_orders").update(patch).eq("id", orderId);
+  try {
+    await notifyShipmentCreated(supabase, orderId, shipment);
+  } catch (error) {
+    console.error("[saveShipmentToOrder] powiadomienie:", error.message);
+  }
 }
 
 // Wyczyszczenie danych przesyłki po jej anulowaniu.
@@ -101,7 +107,17 @@ async function autoCreateShipment(order) {
     .single();
   const current = fresh || order;
 
-  if (shipmentIdOf(current) || current.tracking_number) return { skipped: "exists" };
+  if (shipmentIdOf(current) || current.tracking_number) {
+    try {
+      await notifyShipmentCreated(supabase, current.id, {
+        id: shipmentIdOf(current),
+        trackingNumber: current.tracking_number,
+      });
+    } catch (error) {
+      console.error("[autoCreateShipment] powiadomienie:", error.message);
+    }
+    return { skipped: "exists" };
+  }
   if (!process.env.INPOST_API_TOKEN || !process.env.INPOST_ORG_ID)
     return { skipped: "no-config" };
 
@@ -154,14 +170,14 @@ async function trySendMail(label, fn) {
   }
 }
 
-// Krótki mail do sekretariatu / ORG_EMAIL po utworzeniu etykiety (NIE do klienta).
+// Mail do Natalii po utworzeniu etykiety (NIE do klienta i NIE na ORG_EMAIL).
 async function notifyLabelReady(order, shipment) {
   const tracking =
     (shipment && shipment.trackingNumber) || order.tracking_number || "";
   const status =
     (shipment && shipment.status) || order.inpost_status || "";
-  return trySendMail("etykieta gotowa (sekretariat)", () =>
-    sendLabelReadyEmail(ORG_EMAIL, order, {
+  return trySendMail("etykieta gotowa (Natalia)", () =>
+    sendLabelReadyEmail(SHIPMENT_NOTICE_EMAIL, order, {
       trackingNumber: tracking ? String(tracking) : "",
       inpostStatus: status || "",
       panelUrl: `${PANEL_URL}${ADMIN_PREFIX}/platnosci/ksiazki/${order.id}`,
@@ -169,7 +185,7 @@ async function notifyLabelReady(order, shipment) {
   );
 }
 
-// Wspólna ścieżka: autoCreateShipment + waitUntilLabelReady + mail do sekretariatu.
+// Wspólna ścieżka: autoCreateShipment + waitUntilLabelReady + mail do Natalii.
 // Używana przez „Zapłacono” i przez POST /api/internal/book-orders/ensure-shipment (Tpay / Cloud Run).
 async function ensureShipmentAfterPaid(order) {
   const auto = await autoCreateShipment(order);
@@ -769,7 +785,7 @@ router.post("/platnosci/ksiazki/:id/wyslij", adminOnly, requireAdmin, async (req
 
     const trackInfo = shipment.trackingNumber ? ` Numer: ${shipment.trackingNumber}.` : "";
     res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${order.id}?success=` +
-      encodeURIComponent(`Utworzono przesyłkę InPost (ID ${shipment.id}).${trackInfo} Etykieta PDF jest w szczegółach; sekretariat dostał mail. Zamówienie pozostaje „Opłacone” — checklista: etykieta → pakuj → Wysłane.`));
+      encodeURIComponent(`Utworzono przesyłkę InPost (ID ${shipment.id}).${trackInfo} Etykieta PDF jest w szczegółach; Natalia dostała mail, że paczkę trzeba wysłać dzisiaj. Zamówienie pozostaje „Opłacone” — checklista: etykieta → pakuj → Wysłane.`));
   } catch (err) {
     res.redirect(`${ADMIN_PREFIX}/platnosci/ksiazki/${req.params.id}?error=` + encodeURIComponent(err.message));
   }
@@ -1011,7 +1027,7 @@ router.post(
       // Auto-przesyłka po zaksięgowaniu. Błąd InPost NIE cofa płatności —
       // dokłada tylko ostrzeżenie do komunikatu (przesyłkę utworzysz ręcznie).
       // Zamówienie ZOSTAJE „Opłacone" — osobna akcja „Wysłane" kończy proces.
-      // Mail „etykieta gotowa” idzie do sekretariatu (ensureShipmentAfterPaid).
+      // Mail „wyślij paczkę dzisiaj” idzie do Natalii (ensureShipmentAfterPaid).
       let shipMsg = "";
       try {
         const auto = await ensureShipmentAfterPaid(order);

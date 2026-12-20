@@ -66,10 +66,9 @@
                       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                       <input type="hidden" name="back" value="wysylka" />
                       <select name="size" aria-label="Gabaryt">
-                        <option value="mini">Mini</option>
-                        <option value="small" selected>Mała</option>
-                        <option value="medium">Średnia</option>
-                        <option value="large">Duża</option>
+                        <% h.parcelSizeOptions.forEach(function (option) { %>
+                          <option value="<%= option.value %>" <%= option.value === 'small' ? 'selected' : '' %>><%= option.label %></option>
+                        <% }) %>
                       </select>
                       <button class="v2-button v2-button-primary" type="submit">Utwórz przesyłkę</button>
                     </form>

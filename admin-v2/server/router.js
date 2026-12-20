@@ -13,7 +13,7 @@ const defaultPaths = {
   home: `${ADMIN_PREFIX}/pulpit`,
   module: (modulePath) => `${ADMIN_PREFIX}${modulePath}`,
 };
-const convertedModules = new Set(["kursy", "platnosci", "maile", "media", "sponsorzy", "pracownicy", "faq", "pomoc", "administratorzy", "ustawienia", "profil", "powiadomienia", "ksiazki", "faktury"]);
+const convertedModules = new Set(["kursy", "platnosci", "kalendarz", "maile", "media", "sponsorzy", "pracownicy", "faq", "pomoc", "administratorzy", "ustawienia", "profil", "powiadomienia", "ksiazki", "faktury"]);
 
 router.use("/assets", express.static(ROOT));
 router.use(requireAdmin);
@@ -85,6 +85,7 @@ function renderStage(req, res, opts) {
     navGroups: navigationGroups(res.locals.adminUser, paths),
     commandItems: commands(paths),
     dashboard: null,
+    unreadNotifications: res.locals.unreadNotifications || 0,
     h: viewHelpers,
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET,
@@ -115,6 +116,7 @@ async function renderDashboard(req, res) {
 router.get("/pulpit", renderDashboard);
 require("./modules/courses")(router, { renderStage });
 require("./modules/payments")(router, { renderStage });
+require("./modules/calendar")(router, { renderStage });
 require("./modules/mail")(router, { renderStage });
 require("./modules/media")(router, { renderStage });
 require("./modules/sponsors")(router, { renderStage });

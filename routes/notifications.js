@@ -9,6 +9,7 @@ router.get("/powiadomienia", adminOnly, requireAdmin, async (req, res) => {
     const { data, error } = await supabase
       .from("notifications")
       .select("id, type, title, body, link, read_at, created_at")
+      .neq("type", "calendar")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw error;
@@ -37,6 +38,7 @@ router.get("/api/notifications", adminOnly, requireAdmin, async (req, res) => {
     const { data, error } = await supabase
       .from("notifications")
       .select("id, type, title, body, link, read_at, created_at")
+      .neq("type", "calendar")
       .order("created_at", { ascending: false })
       .limit(30);
     if (error) throw error;
@@ -66,6 +68,7 @@ router.post("/api/notifications/read", adminOnly, requireAdmin, async (req, res)
     await supabase
       .from("notifications")
       .update({ read_at: new Date().toISOString() })
+      .neq("type", "calendar")
       .is("read_at", null);
     res.json({ ok: true });
   } catch (err) {

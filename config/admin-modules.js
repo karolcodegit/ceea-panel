@@ -79,6 +79,14 @@ module.exports = [
     status: "ready",
   },
   {
+    key: "kalendarz",
+    name: "Kalendarz",
+    path: "/kalendarz",
+    icon: "calendar",
+    desc: "Paczki InPost do wysłania w dniu utworzenia przesyłki",
+    status: "ready",
+  },
+  {
     key: "faktury",
     name: "Faktury",
     path: "/faktury",

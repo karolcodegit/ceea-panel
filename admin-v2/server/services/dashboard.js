@@ -1,6 +1,7 @@
 const polpoMail = require("./polpoMail");
 const { getMailSendUsage, EMAIL_DAILY_LIMIT } = require("../../../services/mailUsage");
 const { paymentStatus } = require("../view-helpers");
+const { syncPaymentNotifications } = require("../../../services/paymentNotifications");
 
 const COURSE_PENDING_STATUSES = ["awaiting_payment", "awaiting_transfer"];
 const BOOK_PENDING_STATUSES = ["new", "awaiting_payment", "awaiting_transfer"];
@@ -165,6 +166,11 @@ async function section(name, fallback, work) {
 }
 
 async function getDashboard({ supabase, now = new Date(), adminPrefix }) {
+  try {
+    await syncPaymentNotifications(supabase);
+  } catch (error) {
+    console.error("[dashboard/payment-notifications]", error.message || error);
+  }
   const monthAgo = new Date(now.getTime() - 30 * 864e5).toISOString();
   const twoWeeksAgo = new Date(now.getTime() - 13 * 864e5);
   twoWeeksAgo.setHours(0, 0, 0, 0);
@@ -286,6 +292,7 @@ async function getDashboard({ supabase, now = new Date(), adminPrefix }) {
     const result = assertOk(await supabase
       .from("notifications")
       .select("id, type, title, body, link, created_at", { count: "exact" })
+      .neq("type", "calendar")
       .is("read_at", null)
       .order("created_at", { ascending: false })
       .limit(5));

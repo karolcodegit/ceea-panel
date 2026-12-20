@@ -176,7 +176,7 @@
                   <div><p class="text-xs text-gray-500 dark:text-slate-400">Status InPost</p>
                     <p class="font-medium text-gray-900 dark:text-white"><%= inpostLabel[order.inpost_status] || order.inpost_status || '—' %></p></div>
                   <div><p class="text-xs text-gray-500 dark:text-slate-400">Gabaryt</p>
-                    <p class="font-medium text-gray-900 dark:text-white uppercase"><%= order.parcel_size || '—' %></p></div>
+                    <p class="font-medium text-gray-900 dark:text-white"><%= parcelSizeLabel(order.parcel_size) %></p></div>
                   <% if (order.shipped_at) { %>
                   <div><p class="text-xs text-gray-500 dark:text-slate-400">Wysłano</p>
                     <p class="font-medium text-gray-900 dark:text-white"><%= new Date(order.shipped_at).toLocaleString('pl-PL') %></p></div>
@@ -237,11 +237,11 @@
                   <div>
                     <label class="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Gabaryt paczki</label>
                     <select name="size" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/60 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400 cursor-pointer">
-                      <option value="mini">Mini (do 3 kg)</option>
-                      <option value="small" selected>Mała (do 25 kg)</option>
-                      <option value="medium">Średnia</option>
-                      <option value="large">Duża</option>
+                      <% parcelSizeOptions.forEach(function (option) { %>
+                        <option value="<%= option.value %>" <%= option.value === 'small' ? 'selected' : '' %>><%= option.label %></option>
+                      <% }) %>
                     </select>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-slate-400"><%= parcelSizeHelp %></p>
                   </div>
                   <button type="submit" class="btn btn-sm btn-primary w-full">📦 Utwórz przesyłkę InPost</button>
                 </form>

@@ -512,12 +512,12 @@ const TRANSACTIONAL_TEMPLATES = {
     },
   },
 
-  // ── Etykieta InPost gotowa — mail do sekretariatu (NIE do klienta) ──
+  // ── Etykieta InPost gotowa — mail do Natalii (NIE do klienta) ──
   label_ready: {
     key: "label_ready",
     name: "Etykieta InPost gotowa",
     description:
-      "Krótki mail wewnętrzny do sekretariatu po utworzeniu przesyłki / etykiety InPost.",
+      "Mail do Natalii po utworzeniu przesyłki InPost: paczkę trzeba wysłać dzisiaj.",
     icon: "🏷️",
     transactional: true,
     fields: [
@@ -526,12 +526,12 @@ const TRANSACTIONAL_TEMPLATES = {
     ],
     defaults() {
       return {
-        subject: "Etykieta InPost gotowa — zamówienie do spakowania",
-        preheader: "Przesyłka utworzona — pobierz etykietę i spakuj paczkę.",
+        subject: "Wyślij paczkę dzisiaj — przesyłka InPost utworzona",
+        preheader: "Paczkę trzeba wysłać dzisiaj.",
         values: {
-          heading: "Etykieta gotowa",
+          heading: "Wyślij paczkę dzisiaj",
           intro:
-            "przesyłka InPost została utworzona. Pobierz etykietę PDF, spakuj zamówienie i oznacz je jako „Wysłane” w panelu — dopiero wtedy klient dostanie mail z trackingiem.",
+            "przesyłka InPost została utworzona. Paczkę trzeba wysłać dzisiaj. Pobierz etykietę PDF, spakuj zamówienie i oznacz je jako „Wysłane” w panelu — dopiero wtedy klient dostanie mail z trackingiem.",
         },
       };
     },

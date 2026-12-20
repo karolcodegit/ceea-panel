@@ -209,7 +209,7 @@
           <div class="v2-notifications-mini">
             <p>Nieprzeczytane powiadomienia</p>
             <% d.notifications.items.slice(0, 2).forEach(function (notification) { %>
-              <a href="<%= notification.link ? (notification.link.startsWith(adminPrefix) ? notification.link : adminPrefix + notification.link) : adminPrefix + '/powiadomienia' %>"><i></i><span><strong><%= notification.title %></strong><small><%= h.formatDateTime(notification.created_at) %></small></span></a>
+              <a href="<%= h.notificationHref(notification, adminPrefix) %>"><i></i><span><strong><%= notification.title %></strong><small><%= h.formatDateTime(notification.created_at) %></small></span></a>
             <% }) %>
           </div>
         <% } %>
