@@ -74,7 +74,7 @@
           <dl>
             <% if (order.tracking_number) { %><div><dt>Numer przesyłki</dt><dd><code><%= order.tracking_number %></code></dd></div><% } %>
             <div><dt>Status</dt><dd><%= order.inpost_status || '—' %></dd></div>
-            <div><dt>Gabaryt</dt><dd><%= order.parcel_size || '—' %></dd></div>
+            <div><dt>Gabaryt</dt><dd><%= h.parcelSizeLabel(order.parcel_size) %></dd></div>
           </dl>
           <div class="v2-action-stack">
             <a class="v2-button" href="<%= modulePrefix %>/platnosci/ksiazki/<%= order.id %>/etykieta" target="_blank">Pobierz etykietę PDF</a>
@@ -100,7 +100,8 @@
         <% } else { %>
           <form method="POST" action="<%= modulePrefix %>/platnosci/ksiazki/<%= order.id %>/wyslij" class="v2-detail-form">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-            <label>Gabaryt paczki<select name="size"><option value="mini">Mini</option><option value="small" selected>Mała</option><option value="medium">Średnia</option><option value="large">Duża</option></select></label>
+            <label>Gabaryt paczki<select name="size"><% h.parcelSizeOptions.forEach(function (option) { %><option value="<%= option.value %>" <%= option.value === 'small' ? 'selected' : '' %>><%= option.label %></option><% }) %></select></label>
+            <p class="v2-muted"><%= h.parcelSizeHelp %></p>
             <button class="v2-button v2-button-primary" type="submit">Utwórz przesyłkę InPost</button>
           </form>
         <% } %>

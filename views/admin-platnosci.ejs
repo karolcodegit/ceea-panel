@@ -377,6 +377,11 @@
            // XSS-safe: "<" w danych zamieniane na sekwencję ucieczki przed wstawieniem do skryptu
            let allPayments = <%- JSON.stringify(payments).replace(/</g, '\\u003c') %>;
            let allBookOrders = <%- JSON.stringify(typeof bookOrders !== 'undefined' ? bookOrders : []).replace(/</g, '\\u003c') %>;
+           const parcelSizeLabels = <%- JSON.stringify(parcelSizeLabelMap || {}).replace(/</g, '\\u003c') %>;
+           function parcelSizeExport(value) {
+             const key = String(value || '').trim().toLowerCase();
+             return parcelSizeLabels[key] || '';
+           }
            const ACTIVE_COURSE = <%- JSON.stringify(typeof activeCourseId !== 'undefined' ? activeCourseId : null).replace(/</g, '\\u003c') %>;
            // Ostatnio wyświetlane (przefiltrowane) wiersze — na nich działa eksport CSV
            let lastPayments = [];
@@ -1042,7 +1047,7 @@
                  o.invoice_nip || '',
                  o.inpost_status || '',
                  o.tracking_number || '',
-                 o.parcel_size || '',
+                 parcelSizeExport(o.parcel_size),
                  o.shipped_at ? fmtDate(o.shipped_at) : '',
                  o.external_id || '',
                  o.notes || '',

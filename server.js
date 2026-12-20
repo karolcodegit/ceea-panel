@@ -147,6 +147,11 @@ app.locals.admins = new Map();
 // Sesje adminów żyją w tabeli admin_sessions (services/adminSessions.js) —
 // nie w pamięci procesu.
 app.locals.getIcon = require("./config/user-icons").getIcon;
+const parcelSizeLabels = require("./services/parcelSizeLabels");
+app.locals.parcelSizeLabel = parcelSizeLabels.parcelSizeLabel;
+app.locals.parcelSizeOptions = parcelSizeLabels.PARCEL_SIZE_OPTIONS;
+app.locals.parcelSizeHelp = parcelSizeLabels.PARCEL_SIZE_HELP;
+app.locals.parcelSizeLabelMap = parcelSizeLabels.parcelSizeLabelMap();
 
 const emailQueue = new EmailQueue(supabase);
 app.set("emailQueue", emailQueue);

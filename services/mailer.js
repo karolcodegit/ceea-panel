@@ -160,8 +160,10 @@ function sendOrderCanceledEmail(to, order, { wasPaid = false, ...extra } = {}) {
   });
 }
 
-// Etykieta InPost gotowa — mail WEWNĘTRZNY do sekretariatu / ORG_EMAIL (nie do klienta)
-function sendLabelReadyEmail(to, order, extra = {}) {
+const SHIPMENT_NOTICE_EMAIL = "natalia.znojkiewicz@gmail.com";
+
+// Etykieta InPost gotowa — mail tylko do Natalii (nie do klienta, nie na ORG_EMAIL)
+function sendLabelReadyEmail(_to, order, extra = {}) {
   const PANEL_URL = process.env.PANEL_URL || "https://panel.ceea.org.pl";
   const ADMIN_PREFIX = "/ceea-poznan-admin";
   const panelUrl =
@@ -174,14 +176,14 @@ function sendLabelReadyEmail(to, order, extra = {}) {
     "";
   return _sendTemplateEmail(
     "label_ready",
-    to,
+    SHIPMENT_NOTICE_EMAIL,
     {
       orderNumber: order.order_number || String(order.id || ""),
       trackingNumber: tracking,
       inpostStatus: extra.inpostStatus || order.inpost_status || "",
       panelUrl,
     },
-    { firstName: extra.firstName || "Zespole", surname: extra.surname || "" }
+    { firstName: extra.firstName || "Natalia", surname: extra.surname || "" }
   );
 }
 
@@ -234,6 +236,7 @@ module.exports = {
   sendPasswordEmail,
   sendPasswordResetEmail,
   sendLabelReadyEmail,
+  SHIPMENT_NOTICE_EMAIL,
   sendShipmentCanceledEmail,
   sendShipmentSentEmail,
   sendOrderCanceledEmail,

@@ -378,6 +378,7 @@ html.v2-dark .v2-detail-form textarea {
 .v2-notification-list { display: grid; gap: 0.6rem; }
 .v2-notification { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.8rem 0.9rem; border: 1px solid var(--line); border-radius: 12px; }
 .v2-notification.is-unread { border-color: var(--brand); background: var(--brand-soft); }
+.v2-notification-target { min-width: 0; color: inherit; text-decoration: none; }
 .v2-notification p { margin: 0.2rem 0; color: var(--muted); font-size: 0.75rem; }
 .v2-notification time { color: var(--faint); font-size: 0.66rem; }
 .v2-media-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
@@ -668,4 +669,44 @@ html.v2-dark .v2-course-form select {
 }
 @media (max-width: 720px) {
   .v2-exec-kpis, .v2-exec-mail-stats, .v2-exec-queue-grid, .v2-exec-infra, .v2-exec-ga4 { grid-template-columns: 1fr 1fr; }
+}
+
+.v2-calendar-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.v2-calendar-panel { padding: 1rem 1.1rem 1.15rem; }
+.v2-calendar-weekdays,
+.v2-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.4rem; }
+.v2-calendar-weekdays { margin: 0.4rem 0 0.45rem; color: var(--muted); font-size: 0.7rem; text-align: center; }
+.v2-calendar-day {
+  min-height: 6.2rem;
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+.v2-calendar-day.is-empty { background: transparent; border-color: transparent; }
+.v2-calendar-day.is-today { border-color: var(--brand); background: var(--brand-soft); }
+.v2-calendar-day strong { display: block; margin-bottom: 0.3rem; font-size: 0.78rem; }
+.v2-calendar-day a {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ink);
+  font-size: 0.64rem;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.v2-calendar-day a:hover { color: var(--brand); }
+.v2-calendar-list a {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+.v2-calendar-list a:last-child { border-bottom: 0; }
+.v2-calendar-list strong { font-size: 0.82rem; }
+.v2-calendar-list small { color: var(--muted); font-size: 0.72rem; }
+@media (max-width: 720px) {
+  .v2-calendar-day { min-height: 4.4rem; padding: 0.3rem; }
+  .v2-calendar-day a { font-size: 0.58rem; }
 }

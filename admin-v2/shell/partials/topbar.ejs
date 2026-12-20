@@ -15,8 +15,9 @@
     </label>
     <a class="v2-icon-button v2-notification-link" href="<%= adminPrefix %>/powiadomienia" aria-label="Powiadomienia">
       <%- include('../../shared/components/icon', { name: 'bell' }) %>
-      <% if (locals.dashboard && dashboard.summary.unreadNotifications > 0) { %>
-        <span><%= dashboard.summary.unreadNotifications > 99 ? '99+' : dashboard.summary.unreadNotifications %></span>
+      <% const unreadCount = Number(locals.unreadNotifications || 0); %>
+      <% if (unreadCount > 0) { %>
+        <span><%= unreadCount > 99 ? '99+' : unreadCount %></span>
       <% } %>
     </a>
     <%- include('topbar-user') %>

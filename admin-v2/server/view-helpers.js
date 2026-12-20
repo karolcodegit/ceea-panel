@@ -1,3 +1,10 @@
+const { notificationHref } = require("../../services/notificationLinks");
+const {
+  PARCEL_SIZE_OPTIONS,
+  PARCEL_SIZE_HELP,
+  parcelSizeLabel,
+} = require("../../services/parcelSizeLabels");
+
 const moneyFormatter = new Intl.NumberFormat("pl-PL", {
   style: "currency",
   currency: "PLN",
@@ -158,4 +165,8 @@ module.exports = {
   paymentMethod,
   payloadFieldLabel,
   payloadFieldValue,
+  notificationHref,
+  parcelSizeLabel,
+  parcelSizeOptions: PARCEL_SIZE_OPTIONS,
+  parcelSizeHelp: PARCEL_SIZE_HELP,
 };

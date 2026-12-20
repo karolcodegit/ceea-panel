@@ -12,13 +12,13 @@
       <div class="v2-notification-list">
         <% notifications.forEach(function (notification) { %>
           <article class="v2-notification <%= notification.read_at ? '' : 'is-unread' %>">
-            <div>
+            <a class="v2-notification-target" href="<%= notification.href || h.notificationHref(notification, modulePrefix) %>">
               <strong><%= notification.title %></strong>
               <% if (notification.body) { %><p><%= notification.body %></p><% } %>
               <time><%= h.formatDateTime(notification.created_at) %></time>
-            </div>
+            </a>
             <div class="v2-sponsor-actions">
-              <% if (notification.link) { %><a class="v2-button" href="<%= notification.link.startsWith(modulePrefix) ? notification.link : modulePrefix + notification.link %>">Otwórz</a><% } %>
+              <a class="v2-button" href="<%= notification.href || h.notificationHref(notification, modulePrefix) %>">Otwórz</a>
               <% if (!notification.read_at) { %><button type="button" class="v2-button" onclick="markRead('<%= notification.id %>')">Przeczytane</button><% } %>
             </div>
           </article>
