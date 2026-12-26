@@ -1,0 +1,1498 @@
+/* ==========================================================================
+   CEEA Command Center — Shared Module & Subpage Stylesheet
+   Applies the approved Command Center design language across all admin-v2
+   pages (Kursy, Książki, Pracownicy, Maile, Płatności, Kalendarz, Faktury,
+   Sponsorzy, FAQ, FAQ panelu, Administratorzy, Media, Powiadomienia,
+   Ustawienia, Profil, Pulpit ownerski). Strictly scoped to html.v2-cc-shell
+   so ?view=classic and non-v2 views remain untouched.
+   ========================================================================== */
+
+/* ---------- Harmonize Base Tokens on Command Center Shell ---------- */
+html.v2-cc-shell {
+  --ink: #0f1724;
+  --muted: #516074;
+  --faint: #7c8a9e;
+  --bg: #f3f5f8;
+  --elev: #ffffff;
+  --soft: #eef2f7;
+  --line: rgba(15, 31, 56, 0.085);
+  --line-strong: rgba(15, 31, 56, 0.16);
+  --brand: #16487c;
+  --brand-soft: rgba(22, 72, 124, 0.09);
+  --accent: #bf3934;
+  --accent-soft: rgba(191, 57, 52, 0.09);
+  --warn: #b47012;
+  --warn-soft: rgba(196, 126, 28, 0.11);
+  --ok: #19784e;
+  --ok-soft: rgba(25, 120, 78, 0.1);
+}
+
+html.v2-cc-shell.v2-dark {
+  --ink: #eef2f8;
+  --muted: #95a3b8;
+  --faint: #637287;
+  --bg: #080b10;
+  --elev: #101620;
+  --soft: #17202e;
+  --line: rgba(162, 190, 226, 0.095);
+  --line-strong: rgba(162, 190, 226, 0.19);
+  --brand: #63a4eb;
+  --brand-soft: rgba(99, 164, 235, 0.12);
+  --accent: #ea716b;
+  --accent-soft: rgba(234, 113, 107, 0.12);
+  --warn: #e3a74d;
+  --warn-soft: rgba(227, 167, 77, 0.12);
+  --ok: #52c78e;
+  --ok-soft: rgba(82, 199, 142, 0.12);
+}
+
+/* ---------- Command Palette Overlay ---------- */
+html.v2-cc-shell .v2-command-overlay {
+  background: rgba(6, 9, 14, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html.v2-cc-shell .v2-command {
+  background: var(--cc-surface-solid);
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 18px;
+  box-shadow: var(--cc-shadow-hover);
+}
+
+html.v2-cc-shell .v2-command-input-wrap {
+  border-bottom-color: var(--cc-border);
+}
+
+html.v2-cc-shell .v2-command-item {
+  border-radius: 10px;
+  color: var(--cc-muted);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+html.v2-cc-shell .v2-command-item.is-active,
+html.v2-cc-shell .v2-command-item:hover {
+  background: var(--cc-blue-soft);
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-command-type {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  padding: 0.12rem 0.42rem;
+  border-radius: 6px;
+  background: var(--cc-surface-elevated);
+  border: 1px solid var(--cc-border);
+  color: var(--cc-faint);
+}
+
+/* ---------- Module Stage & Header ---------- */
+html.v2-cc-shell .v2-module {
+  padding: 1.25rem 0 2.5rem;
+  animation: ccModuleIn 0.4s var(--cc-ease) both;
+}
+
+@keyframes ccModuleIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+html.v2-cc-shell .v2-module-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.15rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.35rem;
+}
+
+html.v2-cc-shell .v2-module-header .v2-kicker {
+  color: var(--cc-faint);
+  font-size: 0.64rem;
+  letter-spacing: 0.13em;
+  margin-bottom: 0.25rem;
+}
+
+html.v2-cc-shell .v2-module-header h1 {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: clamp(1.5rem, 2.2vw, 1.95rem);
+  font-weight: 650;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-module-header p {
+  margin: 0.38rem 0 0;
+  color: var(--cc-muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+html.v2-cc-shell .v2-module-header code {
+  padding: 0.12rem 0.42rem;
+  border-radius: 6px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  color: var(--cc-blue);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+/* ---------- Buttons ---------- */
+html.v2-cc-shell .v2-module .v2-button,
+html.v2-cc-shell .v2-preview-dialog .v2-button {
+  min-height: 2.35rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: 11px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: 0 1px 0 var(--cc-highlight) inset;
+  transition:
+    transform 0.18s var(--cc-ease),
+    border-color 0.18s ease,
+    background 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+html.v2-cc-shell .v2-module .v2-button:hover,
+html.v2-cc-shell .v2-preview-dialog .v2-button:hover {
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-hover);
+  transform: translateY(-1px);
+}
+
+html.v2-cc-shell .v2-module .v2-button-primary,
+html.v2-cc-shell .v2-preview-dialog .v2-button-primary {
+  color: #ffffff;
+  background: linear-gradient(135deg, #1b548f 0%, #143c67 100%);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.18) inset,
+    0 10px 24px -12px rgba(22, 72, 124, 0.65);
+}
+
+html.v2-cc-shell.v2-dark .v2-module .v2-button-primary,
+html.v2-cc-shell.v2-dark .v2-preview-dialog .v2-button-primary {
+  color: #ffffff;
+  background: linear-gradient(135deg, #2b6cb0 0%, #1c4c82 100%);
+  border-color: rgba(132, 186, 244, 0.34);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.16) inset,
+    0 12px 28px -12px rgba(30, 88, 158, 0.65);
+}
+
+html.v2-cc-shell .v2-module .v2-button-primary:hover,
+html.v2-cc-shell .v2-preview-dialog .v2-button-primary:hover {
+  filter: brightness(1.08);
+  border-color: rgba(132, 186, 244, 0.45);
+  background: linear-gradient(135deg, #225f9e 0%, #18477a 100%);
+}
+
+html.v2-cc-shell.v2-dark .v2-module .v2-button-primary:hover,
+html.v2-cc-shell.v2-dark .v2-preview-dialog .v2-button-primary:hover {
+  background: linear-gradient(135deg, #3277c0 0%, #215794 100%);
+}
+
+html.v2-cc-shell .v2-module .v2-button.is-danger,
+html.v2-cc-shell .v2-preview-dialog .v2-button.is-danger {
+  border-color: var(--cc-crimson-border);
+  background: var(--cc-crimson-soft);
+  color: var(--cc-crimson);
+  box-shadow: none;
+}
+
+html.v2-cc-shell .v2-module .v2-button.is-danger:hover,
+html.v2-cc-shell .v2-preview-dialog .v2-button.is-danger:hover {
+  border-color: var(--cc-crimson);
+  background: var(--cc-crimson);
+  color: #ffffff;
+}
+
+/* ---------- Semantic Notices ---------- */
+html.v2-cc-shell .v2-notice {
+  margin: 0 0 1rem;
+  padding: 0.78rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font-size: 0.81rem;
+  line-height: 1.45;
+  box-shadow: var(--cc-shadow-card);
+}
+
+html.v2-cc-shell .v2-notice.is-ok {
+  border-color: rgba(82, 199, 142, 0.3);
+  background: var(--cc-emerald-soft);
+  color: var(--cc-emerald);
+}
+
+html.v2-cc-shell .v2-notice.is-alert {
+  border-color: var(--cc-crimson-border);
+  background: var(--cc-crimson-soft);
+  color: var(--cc-crimson);
+}
+
+html.v2-cc-shell .v2-notice.is-warn {
+  border-color: var(--cc-amber-border);
+  background: var(--cc-amber-soft);
+  color: var(--cc-amber);
+}
+
+/* ---------- Bento Panels & Section Titles ---------- */
+html.v2-cc-shell .v2-panel {
+  border: 1px solid var(--cc-border);
+  border-radius: 18px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+  transition: border-color 0.2s ease;
+}
+
+html.v2-cc-shell .v2-panel:hover {
+  border-color: var(--cc-border-strong);
+}
+
+html.v2-cc-shell .v2-form-panel,
+html.v2-cc-shell .v2-table-panel,
+html.v2-cc-shell .v2-detail-card,
+html.v2-cc-shell .v2-mail-panel,
+html.v2-cc-shell .v2-mail-limits,
+html.v2-cc-shell .v2-calendar-panel,
+html.v2-cc-shell .v2-exec-card {
+  padding: 1.2rem 1.25rem;
+}
+
+html.v2-cc-shell .v2-panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.95rem;
+}
+
+html.v2-cc-shell .v2-panel-title h2,
+html.v2-cc-shell .v2-form-panel h2,
+html.v2-cc-shell .v2-detail-card h2,
+html.v2-cc-shell .v2-mail-panel h2 {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 1.02rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--cc-ink);
+  line-height: 1.25;
+}
+
+html.v2-cc-shell .v2-detail-card h2,
+html.v2-cc-shell .v2-mail-panel h2 {
+  margin-bottom: 0.85rem;
+}
+
+html.v2-cc-shell .v2-panel-title > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  color: var(--cc-muted);
+  font-family: var(--mono);
+  font-size: 0.69rem;
+  font-weight: 500;
+}
+
+html.v2-cc-shell .v2-panel-title > a {
+  color: var(--cc-blue);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.24rem 0.55rem;
+  border-radius: 8px;
+  transition: background 0.16s ease;
+}
+
+html.v2-cc-shell .v2-panel-title > a:hover {
+  background: var(--cc-blue-soft);
+}
+
+html.v2-cc-shell .v2-module-empty {
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+
+html.v2-cc-shell .v2-module-empty strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-module-empty p,
+html.v2-cc-shell .v2-empty-copy {
+  margin: 0.3rem 0 0;
+  color: var(--cc-muted);
+  font-size: 0.81rem;
+}
+
+html.v2-cc-shell .v2-empty-copy {
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 1px dashed var(--cc-border-strong);
+  background: var(--cc-surface-elevated);
+}
+
+/* ---------- Segmented Module Tabs ---------- */
+html.v2-cc-shell .v2-module-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  max-width: 100%;
+  margin-bottom: 1.15rem;
+  padding: 0.26rem;
+  border: 1px solid var(--cc-border);
+  border-radius: 13px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+}
+
+html.v2-cc-shell .v2-module-tabs a {
+  padding: 0.44rem 0.88rem;
+  border-radius: 9px;
+  color: var(--cc-muted);
+  font-size: 0.77rem;
+  font-weight: 550;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+html.v2-cc-shell .v2-module-tabs a:hover {
+  color: var(--cc-ink);
+  background: var(--cc-surface-hover);
+}
+
+html.v2-cc-shell .v2-module-tabs a.is-active {
+  color: var(--cc-ink);
+  background: var(--cc-blue-soft);
+  border-color: var(--cc-blue-border);
+  font-weight: 650;
+}
+
+/* ---------- Summary KPI Strip (Bento Metric Cards) ---------- */
+html.v2-cc-shell .v2-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.05rem;
+}
+
+html.v2-cc-shell .v2-summary-strip > div {
+  position: relative;
+  padding: 0.95rem 1.1rem;
+  border: 1px solid var(--cc-border);
+  border-radius: 16px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+  overflow: hidden;
+  transition: border-color 0.2s ease, transform 0.2s var(--cc-ease);
+}
+
+html.v2-cc-shell .v2-summary-strip > div::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cc-blue-border), transparent);
+  opacity: 0.7;
+}
+
+html.v2-cc-shell .v2-summary-strip > div:hover {
+  border-color: var(--cc-border-strong);
+  transform: translateY(-1px);
+}
+
+html.v2-cc-shell .v2-summary-strip span {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--cc-muted);
+}
+
+html.v2-cc-shell .v2-summary-strip strong {
+  margin-top: 0.32rem;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.45rem;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  color: var(--cc-ink);
+}
+
+/* ---------- Filter Bar & Form Controls ---------- */
+html.v2-cc-shell .v2-filter-bar {
+  padding: 0.75rem 0.85rem;
+  border-radius: 15px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+  margin-bottom: 1.05rem;
+  gap: 0.65rem;
+}
+
+html.v2-cc-shell .v2-filter-bar input,
+html.v2-cc-shell .v2-filter-bar select,
+html.v2-cc-shell .v2-inline-form input,
+html.v2-cc-shell .v2-inline-form select,
+html.v2-cc-shell .v2-material-form > input,
+html.v2-cc-shell .v2-detail-form input:not([type="checkbox"]):not([type="radio"]),
+html.v2-cc-shell .v2-detail-form select,
+html.v2-cc-shell .v2-detail-form textarea,
+html.v2-cc-shell .v2-mail-select,
+html.v2-cc-shell .v2-mail-input,
+html.v2-cc-shell .v2-mail-editor > label > input,
+html.v2-cc-shell .v2-inline-ship select {
+  min-height: 2.45rem;
+  padding: 0.5rem 0.78rem;
+  border: 1px solid var(--cc-border);
+  border-radius: 10px;
+  background-color: var(--cc-surface-elevated);
+  color: var(--cc-ink);
+  font-size: 0.8rem;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+html.v2-cc-shell .v2-inline-ship select {
+  min-height: 2.15rem;
+  padding: 0.32rem 1.8rem 0.32rem 0.6rem;
+  font-size: 0.74rem;
+}
+
+html.v2-cc-shell .v2-filter-bar input::placeholder,
+html.v2-cc-shell .v2-inline-form input::placeholder,
+html.v2-cc-shell .v2-detail-form input::placeholder,
+html.v2-cc-shell .v2-detail-form textarea::placeholder,
+html.v2-cc-shell .v2-mail-input::placeholder,
+html.v2-cc-shell .v2-mail-editor input::placeholder {
+  color: var(--cc-faint);
+}
+
+html.v2-cc-shell .v2-filter-bar input:focus,
+html.v2-cc-shell .v2-filter-bar select:focus,
+html.v2-cc-shell .v2-inline-form input:focus,
+html.v2-cc-shell .v2-inline-form select:focus,
+html.v2-cc-shell .v2-material-form > input:focus,
+html.v2-cc-shell .v2-detail-form input:focus,
+html.v2-cc-shell .v2-detail-form select:focus,
+html.v2-cc-shell .v2-detail-form textarea:focus,
+html.v2-cc-shell .v2-mail-select:focus,
+html.v2-cc-shell .v2-mail-input:focus,
+html.v2-cc-shell .v2-mail-editor > label > input:focus {
+  border-color: var(--cc-blue);
+  background-color: var(--cc-surface-solid);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--cc-blue-soft);
+}
+
+html.v2-cc-shell .v2-detail-form label {
+  color: var(--cc-muted);
+  font-size: 0.72rem;
+  font-weight: 550;
+  gap: 0.35rem;
+}
+
+/* ---------- Data Tables ---------- */
+html.v2-cc-shell .v2-table-wrap {
+  border-radius: 13px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.v2-cc-shell .v2-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+html.v2-cc-shell .v2-table-wrap thead {
+  background: rgba(15, 31, 56, 0.03);
+}
+
+html.v2-cc-shell.v2-dark .v2-table-wrap thead {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+html.v2-cc-shell .v2-table-wrap th {
+  padding: 0.72rem 0.85rem;
+  color: var(--cc-faint);
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--cc-border-strong);
+  white-space: nowrap;
+}
+
+html.v2-cc-shell .v2-table-wrap td {
+  padding: 0.78rem 0.85rem;
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-ink);
+  vertical-align: middle;
+}
+
+html.v2-cc-shell .v2-table-wrap tbody tr {
+  transition: background 0.15s ease;
+}
+
+html.v2-cc-shell .v2-table-wrap tbody tr:hover {
+  background: var(--cc-surface-hover);
+}
+
+html.v2-cc-shell .v2-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+html.v2-cc-shell .v2-table-wrap td strong {
+  font-weight: 600;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-table-wrap td small {
+  color: var(--cc-muted);
+  font-size: 0.69rem;
+  margin-top: 0.16rem;
+}
+
+html.v2-cc-shell .v2-table-wrap td code {
+  padding: 0.14rem 0.42rem;
+  border-radius: 6px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  font-family: var(--mono);
+  font-size: 0.69rem;
+}
+
+html.v2-cc-shell .v2-table-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: 8px;
+  border: 1px solid var(--cc-blue-border);
+  background: var(--cc-blue-soft);
+  color: var(--cc-blue);
+  font-size: 0.73rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+html.v2-cc-shell .v2-table-link:hover {
+  background: var(--cc-blue);
+  border-color: var(--cc-blue);
+  color: #ffffff;
+}
+
+html.v2-cc-shell.v2-dark .v2-table-link:hover {
+  color: #080b10;
+}
+
+/* ---------- Status Badges & File Type Pills ---------- */
+html.v2-cc-shell .v2-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.22rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+html.v2-cc-shell .v2-status::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cc-faint);
+}
+
+html.v2-cc-shell .v2-status.is-ok {
+  border-color: rgba(82, 199, 142, 0.3);
+  background: var(--cc-emerald-soft);
+  color: var(--cc-emerald);
+}
+
+html.v2-cc-shell .v2-status.is-ok::before {
+  background: var(--cc-emerald);
+}
+
+html.v2-cc-shell .v2-status.is-alert {
+  border-color: var(--cc-crimson-border);
+  background: var(--cc-crimson-soft);
+  color: var(--cc-crimson);
+}
+
+html.v2-cc-shell .v2-status.is-alert::before {
+  background: var(--cc-crimson);
+}
+
+html.v2-cc-shell .v2-status.is-warn {
+  border-color: var(--cc-amber-border);
+  background: var(--cc-amber-soft);
+  color: var(--cc-amber);
+}
+
+html.v2-cc-shell .v2-status.is-warn::before {
+  background: var(--cc-amber);
+}
+
+html.v2-cc-shell .v2-file-type {
+  padding: 0.24rem 0.58rem;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+html.v2-cc-shell .v2-file-type.is-pdf {
+  border-color: var(--cc-crimson-border);
+  background: var(--cc-crimson-soft);
+  color: var(--cc-crimson);
+}
+
+html.v2-cc-shell .v2-file-type.is-jpg {
+  border-color: var(--cc-blue-border);
+  background: var(--cc-blue-soft);
+  color: var(--cc-blue);
+}
+
+/* ---------- Courses Grid & Materials ---------- */
+html.v2-cc-shell .v2-course-grid {
+  gap: 1rem;
+}
+
+html.v2-cc-shell .v2-course-card {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s var(--cc-ease), border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+html.v2-cc-shell .v2-course-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--cc-border-strong);
+  box-shadow: var(--cc-shadow-hover);
+}
+
+html.v2-cc-shell .v2-course-cover {
+  height: 10.5rem;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+html.v2-cc-shell .v2-course-cover-empty {
+  background:
+    radial-gradient(ellipse 90% 80% at 80% 15%, rgba(99, 164, 235, 0.32), transparent 65%),
+    linear-gradient(135deg, #163f6b 0%, #0d1d34 100%);
+  color: rgba(238, 242, 248, 0.92);
+  font-family: var(--serif);
+  font-size: 2.8rem;
+}
+
+html.v2-cc-shell .v2-course-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 1.05rem 1.15rem 1.1rem;
+}
+
+html.v2-cc-shell .v2-course-title-row h2 {
+  font-family: var(--sans);
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-course-date {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--cc-blue);
+}
+
+html.v2-cc-shell .v2-course-meta {
+  color: var(--cc-muted);
+  font-size: 0.75rem;
+}
+
+html.v2-cc-shell .v2-course-actions {
+  margin-top: auto;
+  padding-top: 0.9rem;
+  border-top-color: var(--cc-border);
+  gap: 0.45rem;
+}
+
+html.v2-cc-shell .v2-course-actions a {
+  padding: 0.46rem 0.5rem;
+  border-radius: 9px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  color: var(--cc-muted);
+  font-size: 0.73rem;
+  font-weight: 600;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+html.v2-cc-shell .v2-course-actions a:hover {
+  background: var(--cc-surface-hover);
+  border-color: var(--cc-border-strong);
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-course-actions a.is-primary {
+  border-color: var(--cc-blue-border);
+  background: var(--cc-blue-soft);
+  color: var(--cc-blue);
+}
+
+html.v2-cc-shell .v2-course-actions a.is-primary:hover {
+  background: var(--cc-blue);
+  border-color: var(--cc-blue);
+  color: #ffffff;
+}
+
+html.v2-cc-shell.v2-dark .v2-course-actions a.is-primary:hover {
+  color: #080b10;
+}
+
+html.v2-cc-shell .v2-material-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+html.v2-cc-shell .v2-material-list > div {
+  padding: 0.72rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+html.v2-cc-shell .v2-material-list > div:last-child {
+  border-bottom: 1px solid var(--cc-border);
+}
+
+html.v2-cc-shell .v2-material-list strong {
+  color: var(--cc-ink);
+  font-size: 0.84rem;
+}
+
+html.v2-cc-shell .v2-material-list a,
+html.v2-cc-shell .v2-material-list button {
+  padding: 0.3rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* ---------- Shared Course Form (kurs-form-body) ---------- */
+html.v2-cc-shell .v2-course-form .module-card {
+  border: 1px solid var(--cc-border);
+  border-radius: 18px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+  padding: 1.3rem 1.4rem;
+}
+
+html.v2-cc-shell .v2-course-form .module-item {
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 13px !important;
+  background: var(--cc-surface-elevated) !important;
+}
+
+html.v2-cc-shell .v2-course-form .module-title,
+html.v2-cc-shell .v2-course-form h2 {
+  font-family: var(--sans) !important;
+  font-size: 1.04rem !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.02em;
+  color: var(--cc-ink) !important;
+}
+
+html.v2-cc-shell .v2-course-form label {
+  color: var(--cc-muted) !important;
+  font-size: 0.74rem;
+  font-weight: 550;
+}
+
+html.v2-cc-shell .v2-course-form input:not([type="checkbox"]):not([type="radio"]),
+html.v2-cc-shell .v2-course-form select,
+html.v2-cc-shell .v2-course-form textarea {
+  border-color: var(--cc-border) !important;
+  background-color: var(--cc-surface-elevated) !important;
+  color: var(--cc-ink) !important;
+  border-radius: 10px !important;
+}
+
+html.v2-cc-shell .v2-course-form input:focus,
+html.v2-cc-shell .v2-course-form select:focus,
+html.v2-cc-shell .v2-course-form textarea:focus {
+  border-color: var(--cc-blue) !important;
+  background-color: var(--cc-surface-solid) !important;
+  box-shadow: 0 0 0 3px var(--cc-blue-soft) !important;
+}
+
+html.v2-cc-shell .v2-course-form .btn {
+  border-radius: 10px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  color: var(--cc-ink);
+  font-weight: 600;
+  padding: 0.48rem 0.9rem;
+}
+
+html.v2-cc-shell .v2-course-form .btn-primary {
+  background: linear-gradient(135deg, #1b548f 0%, #143c67 100%);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+html.v2-cc-shell.v2-dark .v2-course-form .btn-primary {
+  background: linear-gradient(135deg, #2b6cb0 0%, #1c4c82 100%);
+  border-color: rgba(132, 186, 244, 0.34);
+  color: #ffffff;
+}
+
+/* ---------- Detail Views & Stepper ---------- */
+html.v2-cc-shell .v2-detail-status {
+  padding: 0.85rem 1.05rem;
+  border-radius: 14px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+  margin-bottom: 1.05rem;
+}
+
+html.v2-cc-shell .v2-steps {
+  padding: 1rem 1.15rem;
+  border-radius: 16px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+  margin-bottom: 1.15rem;
+}
+
+html.v2-cc-shell .v2-steps li::before {
+  width: 0.72rem;
+  height: 0.72rem;
+  background: var(--cc-surface-hover);
+  border: 1px solid var(--cc-border-strong);
+}
+
+html.v2-cc-shell .v2-steps li::after {
+  background: var(--cc-border);
+}
+
+html.v2-cc-shell .v2-steps li.is-done {
+  color: var(--cc-emerald);
+}
+
+html.v2-cc-shell .v2-steps li.is-done::before {
+  border-color: var(--cc-emerald);
+  background: var(--cc-emerald);
+  box-shadow: 0 0 0 4px var(--cc-emerald-soft);
+}
+
+html.v2-cc-shell .v2-steps li.is-done::after {
+  background: var(--cc-emerald);
+}
+
+html.v2-cc-shell .v2-steps li.is-current {
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-steps li.is-current::before {
+  border-color: var(--cc-blue);
+  background: var(--cc-blue);
+  box-shadow: 0 0 0 4px var(--cc-blue-soft);
+}
+
+html.v2-cc-shell .v2-detail-card dl div {
+  padding: 0.58rem 0;
+  border-bottom-color: var(--cc-border);
+}
+
+html.v2-cc-shell .v2-detail-card dt {
+  color: var(--cc-muted);
+  font-size: 0.74rem;
+}
+
+html.v2-cc-shell .v2-detail-card dd {
+  color: var(--cc-ink);
+  font-size: 0.82rem;
+}
+
+html.v2-cc-shell .v2-detail-card.is-danger {
+  border-color: var(--cc-crimson-border);
+  background: linear-gradient(180deg, var(--cc-crimson-soft) 0%, var(--cc-surface) 45%);
+}
+
+/* ---------- Maile / Poczta & Quill Editor ---------- */
+html.v2-cc-shell .v2-mail-stats {
+  gap: 0.45rem;
+}
+
+html.v2-cc-shell .v2-mail-stats > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 10px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  font-size: 0.73rem;
+  box-shadow: var(--cc-shadow-card);
+}
+
+html.v2-cc-shell .v2-mail-stats > span strong {
+  font-family: var(--mono);
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-mail-stats > span.is-alert {
+  border-color: var(--cc-crimson-border);
+  background: var(--cc-crimson-soft);
+}
+
+html.v2-cc-shell .v2-mail-stats > span.is-alert strong {
+  color: var(--cc-crimson);
+}
+
+html.v2-cc-shell .v2-mail-limits-grid article {
+  padding: 0.95rem 1.05rem;
+  border-radius: 14px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+}
+
+html.v2-cc-shell .v2-mail-limits-grid strong {
+  font-family: var(--mono);
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-mail-quota-label {
+  color: var(--cc-faint);
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+html.v2-cc-shell .v2-mail-quota-note {
+  color: var(--cc-muted);
+  font-size: 0.71rem;
+  margin-top: 0.75rem;
+}
+
+html.v2-cc-shell .tpl-card {
+  padding: 0.82rem 0.92rem;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  color: var(--cc-ink);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s var(--cc-ease);
+}
+
+html.v2-cc-shell .tpl-card:hover {
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-hover);
+  transform: translateX(2px);
+}
+
+html.v2-cc-shell .tpl-card.is-active {
+  border-color: var(--cc-blue-border);
+  background: var(--cc-blue-soft);
+  box-shadow: 0 1px 0 var(--cc-highlight) inset;
+}
+
+html.v2-cc-shell .tpl-card strong {
+  font-size: 0.83rem;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .tpl-card span {
+  font-size: 0.71rem;
+  color: var(--cc-muted);
+}
+
+/* Quill Rich Text Editor Theme Integration */
+html.v2-cc-shell .ql-toolbar.ql-snow {
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 10px 10px 0 0;
+  background: var(--cc-surface-elevated);
+}
+
+html.v2-cc-shell .ql-container.ql-snow {
+  border: 1px solid var(--cc-border) !important;
+  border-top: 0 !important;
+  border-radius: 0 0 10px 10px;
+  background: var(--cc-surface-solid);
+  color: var(--cc-ink);
+  font-family: var(--sans);
+  font-size: 0.84rem;
+  min-height: 10rem;
+}
+
+html.v2-cc-shell .ql-editor.ql-blank::before {
+  color: var(--cc-faint);
+  font-style: normal;
+}
+
+html.v2-cc-shell.v2-dark .ql-snow .ql-stroke {
+  stroke: var(--cc-muted);
+}
+
+html.v2-cc-shell.v2-dark .ql-snow .ql-fill {
+  fill: var(--cc-muted);
+}
+
+html.v2-cc-shell.v2-dark .ql-snow .ql-picker {
+  color: var(--cc-muted);
+}
+
+html.v2-cc-shell.v2-dark .ql-snow button:hover .ql-stroke,
+html.v2-cc-shell.v2-dark .ql-snow button.ql-active .ql-stroke {
+  stroke: var(--cc-blue);
+}
+
+html.v2-cc-shell.v2-dark .ql-snow button:hover .ql-fill,
+html.v2-cc-shell.v2-dark .ql-snow button.ql-active .ql-fill {
+  fill: var(--cc-blue);
+}
+
+/* ---------- Calendar Module ---------- */
+html.v2-cc-shell .v2-calendar-weekdays {
+  margin: 0.25rem 0 0.55rem;
+  color: var(--cc-faint);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+html.v2-cc-shell .v2-calendar-grid {
+  gap: 0.45rem;
+}
+
+html.v2-cc-shell .v2-calendar-day {
+  min-height: 6.4rem;
+  padding: 0.55rem;
+  border-radius: 13px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+html.v2-cc-shell .v2-calendar-day:not(.is-empty):hover {
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-hover);
+}
+
+html.v2-cc-shell .v2-calendar-day.is-today {
+  border-color: var(--cc-blue-border);
+  background: var(--cc-blue-soft);
+  box-shadow: 0 1px 0 var(--cc-highlight) inset;
+}
+
+html.v2-cc-shell .v2-calendar-day strong {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-calendar-day.is-today strong {
+  color: var(--cc-blue);
+}
+
+html.v2-cc-shell .v2-calendar-day a {
+  display: block;
+  margin-top: 0.28rem;
+  padding: 0.22rem 0.42rem;
+  border-radius: 7px;
+  border: 1px solid var(--cc-amber-border);
+  background: var(--cc-amber-soft);
+  color: var(--cc-amber);
+  font-size: 0.66rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.v2-cc-shell .v2-calendar-day a:hover {
+  border-color: var(--cc-blue-border);
+  background: var(--cc-blue-soft);
+  color: var(--cc-blue);
+}
+
+html.v2-cc-shell .v2-calendar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+html.v2-cc-shell .v2-calendar-list a {
+  padding: 0.72rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  align-items: center;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s var(--cc-ease);
+}
+
+html.v2-cc-shell .v2-calendar-list a:last-child {
+  border-bottom: 1px solid var(--cc-border);
+}
+
+html.v2-cc-shell .v2-calendar-list a:hover {
+  border-color: var(--cc-blue-border);
+  background: var(--cc-surface-hover);
+  transform: translateX(2px);
+}
+
+html.v2-cc-shell .v2-calendar-list small {
+  font-family: var(--mono);
+  color: var(--cc-muted);
+}
+
+/* ---------- Media Gallery ---------- */
+html.v2-cc-shell .v2-media-card {
+  transition: transform 0.2s var(--cc-ease), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html.v2-cc-shell .v2-media-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--cc-border-strong);
+  box-shadow: var(--cc-shadow-hover);
+}
+
+html.v2-cc-shell .v2-media-thumb {
+  background: var(--cc-surface-elevated);
+  border-bottom: 1px solid var(--cc-border);
+}
+
+html.v2-cc-shell .v2-media-body {
+  padding: 0.75rem;
+}
+
+html.v2-cc-shell .v2-media-body p {
+  color: var(--cc-muted);
+  font-size: 0.66rem;
+}
+
+/* ---------- Notifications ---------- */
+html.v2-cc-shell .v2-notification {
+  padding: 0.9rem 1.05rem;
+  border-radius: 13px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+html.v2-cc-shell .v2-notification:hover {
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-hover);
+}
+
+html.v2-cc-shell .v2-notification.is-unread {
+  border-color: var(--cc-blue-border);
+  background: linear-gradient(90deg, var(--cc-blue-soft) 0%, var(--cc-surface-elevated) 45%);
+}
+
+html.v2-cc-shell .v2-notification strong {
+  color: var(--cc-ink);
+  font-size: 0.86rem;
+}
+
+html.v2-cc-shell .v2-notification p {
+  color: var(--cc-muted);
+  font-size: 0.76rem;
+}
+
+html.v2-cc-shell .v2-notification time {
+  font-family: var(--mono);
+  font-size: 0.67rem;
+  color: var(--cc-faint);
+}
+
+/* ---------- Profile, Image Field, Action Menus & Dialogs ---------- */
+html.v2-cc-shell .v2-profile-head {
+  border-bottom-color: var(--cc-border);
+}
+
+html.v2-cc-shell .v2-image-field-row,
+html.v2-cc-shell .v2-cover-row {
+  border: 1px dashed var(--cc-border-strong);
+  border-radius: 13px;
+  background: var(--cc-surface-elevated);
+}
+
+html.v2-cc-shell .v2-image-field-thumb,
+html.v2-cc-shell .v2-cover-thumb {
+  border-color: var(--cc-border);
+  background: var(--cc-surface);
+}
+
+html.v2-cc-shell .v2-actions-menu summary {
+  border-radius: 9px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  padding: 0.36rem 0.72rem;
+}
+
+html.v2-cc-shell .v2-actions-menu summary:hover {
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-hover);
+}
+
+html.v2-cc-shell .v2-actions-menu[open] > div {
+  border-color: var(--cc-border-strong);
+  border-radius: 12px;
+  background: var(--cc-surface-solid);
+  box-shadow: var(--cc-shadow-hover);
+}
+
+html.v2-cc-shell .v2-actions-menu button:hover {
+  background: var(--cc-surface-hover);
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-preview-backdrop {
+  background: rgba(6, 9, 14, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html.v2-cc-shell .v2-preview-dialog {
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 20px;
+  background: var(--cc-surface-solid);
+  box-shadow: var(--cc-shadow-hover);
+}
+
+html.v2-cc-shell .v2-preview-head {
+  border-bottom-color: var(--cc-border);
+  background: var(--cc-surface-elevated);
+}
+
+html.v2-cc-shell .v2-preview-head strong {
+  color: var(--cc-ink);
+}
+
+/* ---------- Owner Executive Dashboard (Pulpit ownerski) ---------- */
+html.v2-cc-shell .v2-exec-kpis {
+  gap: 0.85rem;
+}
+
+html.v2-cc-shell .v2-exec-kpi {
+  position: relative;
+  border: 1px solid var(--cc-border);
+  border-radius: 16px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+  overflow: hidden;
+  transition: transform 0.2s var(--cc-ease), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html.v2-cc-shell .v2-exec-kpi::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cc-blue), transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+html.v2-cc-shell .v2-exec-kpi.is-link:hover {
+  transform: translateY(-2px);
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-elevated);
+  box-shadow: var(--cc-shadow-hover);
+}
+
+html.v2-cc-shell .v2-exec-kpi.is-link:hover::before {
+  opacity: 0.9;
+}
+
+html.v2-cc-shell .v2-exec-kpi strong {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-ink);
+}
+
+html.v2-cc-shell .v2-exec-kpi.is-warn strong {
+  color: var(--cc-crimson);
+}
+
+html.v2-cc-shell .v2-exec-mail-stats div {
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+}
+
+html.v2-cc-shell .v2-exec-queue-grid a {
+  border-radius: 13px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-elevated);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s var(--cc-ease);
+}
+
+html.v2-cc-shell .v2-exec-queue-grid a:hover {
+  border-color: var(--cc-blue-border);
+  background: var(--cc-blue-soft);
+  transform: translateY(-1px);
+}
+
+html.v2-cc-shell .v2-exec-infra > div {
+  border-radius: 13px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-card);
+}
+
+html.v2-cc-shell .v2-exec-infra .is-ok {
+  border-color: rgba(82, 199, 142, 0.34);
+}
+
+html.v2-cc-shell .v2-exec-infra .is-bad {
+  border-color: var(--cc-crimson-border);
+}
+
+/* ---------- Responsive Polish Across All Modules (Zero Overflow) ---------- */
+@media (max-width: 960px) {
+  html.v2-cc-shell .v2-module {
+    padding: 0.9rem 0 1.5rem;
+  }
+
+  html.v2-cc-shell .v2-module-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  html.v2-cc-shell .v2-export-actions,
+  html.v2-cc-shell .v2-calendar-nav,
+  html.v2-cc-shell .v2-exec-header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 720px) {
+  html.v2-cc-shell .v2-form-panel,
+  html.v2-cc-shell .v2-table-panel,
+  html.v2-cc-shell .v2-detail-card,
+  html.v2-cc-shell .v2-mail-panel,
+  html.v2-cc-shell .v2-mail-limits,
+  html.v2-cc-shell .v2-calendar-panel,
+  html.v2-cc-shell .v2-exec-card {
+    padding: 1rem;
+    border-radius: 15px;
+  }
+
+  html.v2-cc-shell .v2-notification {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  html.v2-cc-shell .v2-sponsor-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  html.v2-cc-shell .v2-calendar-grid {
+    gap: 0.22rem;
+  }
+
+  html.v2-cc-shell .v2-calendar-day {
+    min-height: 4.1rem;
+    padding: 0.3rem;
+    border-radius: 9px;
+  }
+
+  html.v2-cc-shell .v2-calendar-day a {
+    padding: 0.12rem 0.22rem;
+    font-size: 0.56rem;
+  }
+
+  html.v2-cc-shell .v2-mail-actions {
+    flex-wrap: wrap;
+  }
+
+  html.v2-cc-shell .v2-mail-actions .v2-button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 520px) {
+  html.v2-cc-shell .v2-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  html.v2-cc-shell .v2-summary-strip > div {
+    padding: 0.8rem 0.85rem;
+  }
+
+  html.v2-cc-shell .v2-summary-strip strong {
+    font-size: 1.2rem;
+  }
+
+  html.v2-cc-shell .v2-module-tabs {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  html.v2-cc-shell .v2-module-tabs a {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+}
+
+/* ---------- Reduced Motion Compliance ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html.v2-cc-shell .v2-module {
+    animation: none !important;
+  }
+
+  html.v2-cc-shell .v2-module .v2-button:hover,
+  html.v2-cc-shell .v2-summary-strip > div:hover,
+  html.v2-cc-shell .v2-course-card:hover,
+  html.v2-cc-shell .v2-media-card:hover,
+  html.v2-cc-shell .tpl-card:hover,
+  html.v2-cc-shell .v2-calendar-list a:hover,
+  html.v2-cc-shell .v2-exec-kpi.is-link:hover,
+  html.v2-cc-shell .v2-exec-queue-grid a:hover {
+    transform: none !important;
+  }
+}

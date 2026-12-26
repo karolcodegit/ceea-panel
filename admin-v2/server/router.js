@@ -75,6 +75,9 @@ function commands(paths) {
 function renderStage(req, res, opts) {
   const paths = currentPaths(res);
   const { version: panelVersion } = require("../../package.json");
+  const extras = opts.extras || {};
+  const commandCenterMode =
+    typeof extras.commandCenterMode === "boolean" ? extras.commandCenterMode : true;
   res.render(path.join(ROOT, "shell/layouts/root"), {
     active: opts.active,
     pageTitle: opts.pageTitle,
@@ -92,7 +95,8 @@ function renderStage(req, res, opts) {
     panelVersion: res.locals.panelVersion || panelVersion,
     panelEnv: res.locals.panelEnv || (process.env.NODE_ENV === "production" ? "PROD" : "DEV"),
     supportEmail: res.locals.supportEmail || process.env.SUPPORT_EMAIL || "karol.znojkiewicz@outlook.com",
-    ...(opts.extras || {}),
+    ...extras,
+    commandCenterMode,
   });
 }
 
