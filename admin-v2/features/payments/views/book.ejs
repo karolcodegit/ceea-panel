@@ -21,6 +21,11 @@
         <input type="hidden" name="back" value="order" />
         <button class="v2-button v2-button-primary" type="submit">Zaksięguj wpłatę</button>
       </form>
+      <form method="POST" action="<%= modulePrefix %>/platnosci/ksiazki/<%= order.id %>/anuluj" onsubmit="return confirm('Anulować to zamówienie? Zniknie z listy oczekujących.')">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <input type="hidden" name="back" value="order" />
+        <button class="v2-button" type="submit">Anuluj</button>
+      </form>
     <% } %>
   </div>
 

@@ -95,7 +95,8 @@
           </ul>
         </section>
 
-        <!-- Kopia zapasowa -->
+        <!-- Kopia zapasowa (super admin) -->
+        <% if (locals.isSuperUser) { %>
         <section class="module-card p-5 sm:p-6">
           <h3 class="module-title mb-1">Kopia zapasowa</h3>
           <p class="text-sm text-gray-500 dark:text-slate-400 mb-4">
@@ -108,6 +109,7 @@
             Pobierz kopię danych
           </a>
         </section>
+        <% } %>
 
         <!-- Tryb serwisowy (super admin) -->
         <% if (locals.isSuperUser) { const F = locals.flags || {}; const ms = F.maintenance_site || {}; const mp = F.maintenance_panel || {}; %>
@@ -164,8 +166,16 @@
       <%# ══════ PANEL: DANE FIRMY ══════ %>
       <div data-panel-content="firma" class="hidden">
         <% const c = locals.company || {}; %>
+        <% if (locals.isSuperUser) { %>
         <form method="POST" action="<%= adminPrefix %>/ustawienia/firma" class="module-card p-5 sm:p-6 space-y-5">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <% } else { %>
+        <div class="module-card p-5 sm:p-6 space-y-5">
+          <p class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg px-3 py-2">
+            Podgląd tylko do odczytu — edycja danych firmy i numeru konta wymaga uprawnień super admina.
+          </p>
+          <fieldset disabled class="space-y-5">
+        <% } %>
 
           <div>
             <h3 class="module-title mb-4">Podstawowe</h3>
@@ -276,9 +286,16 @@
             <p class="text-xs text-gray-400 dark:text-slate-500">
               <% if (c.updated_at) { %>Ostatnia aktualizacja: <%= new Date(c.updated_at).toLocaleString('pl-PL') %><% } %>
             </p>
-            <button type="submit" class="btn btn-sm btn-primary">Zapisz dane firmy</button>
+            <% if (locals.isSuperUser) { %>
+              <button type="submit" class="btn btn-sm btn-primary">Zapisz dane firmy</button>
+            <% } %>
           </div>
+        <% if (locals.isSuperUser) { %>
         </form>
+        <% } else { %>
+          </fieldset>
+        </div>
+        <% } %>
       </div>
 
       <%# ══════ PANEL: KLUCZE (super admin) — DataTable ══════ %>

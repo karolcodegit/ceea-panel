@@ -1,18 +1,25 @@
 <section class="v2-module" aria-label="Ustawienia">
   <header class="v2-module-header">
     <div><p class="v2-kicker">Firma · klucze · kopie</p><h1>Ustawienia</h1><p>Dane firmy, klucze API i eksport danych.</p></div>
-    <div class="v2-export-actions">
-      <a class="v2-button" href="<%= modulePrefix %>/ustawienia/eksport">Eksport backupu JSON</a>
-    </div>
+    <% if (isSuperUser) { %>
+      <div class="v2-export-actions">
+        <a class="v2-button" href="<%= modulePrefix %>/ustawienia/eksport">Eksport backupu JSON</a>
+      </div>
+    <% } %>
   </header>
 
   <% if (query.success) { %><p class="v2-notice is-ok"><%= query.success %></p><% } %>
   <% if (query.error) { %><p class="v2-notice is-alert"><%= query.error %></p><% } %>
 
   <section class="v2-panel v2-form-panel">
-    <div class="v2-panel-title"><h2>Dane firmy</h2></div>
+    <div class="v2-panel-title"><h2>Dane firmy</h2><% if (!isSuperUser) { %><span>Tylko odczyt</span><% } %></div>
+    <% if (isSuperUser) { %>
     <form method="POST" action="<%= modulePrefix %>/ustawienia/firma" class="v2-detail-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+    <% } else { %>
+    <p class="v2-muted">Edycja danych firmy i numeru konta wymaga uprawnień super admina.</p>
+    <fieldset disabled style="border:0;padding:0;margin:0"><div class="v2-detail-form">
+    <% } %>
       <label>Nazwa firmy<input type="text" name="name_company" value="<%= company?.name_company || '' %>" /></label>
       <label>Email<input type="email" name="email" value="<%= company?.email || '' %>" /></label>
       <label class="is-wide">Opis<textarea name="description" rows="3"><%= company?.description || '' %></textarea></label>
@@ -28,8 +35,14 @@
       <label>Facebook<input type="text" name="facebook" value="<%= company?.facebook || '' %>" /></label>
       <label>YouTube<input type="text" name="youtube" value="<%= company?.youtube || '' %>" /></label>
       <label class="is-wide">Godziny otwarcia<input type="text" name="opening_hours" value="<%= company?.opening_hours || '' %>" /></label>
-      <button type="submit" class="v2-button v2-button-primary">Zapisz dane firmy</button>
+      <% if (isSuperUser) { %>
+        <button type="submit" class="v2-button v2-button-primary">Zapisz dane firmy</button>
+      <% } %>
+    <% if (isSuperUser) { %>
     </form>
+    <% } else { %>
+    </div></fieldset>
+    <% } %>
   </section>
 
   <% if (isSuperUser) { %>

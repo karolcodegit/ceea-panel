@@ -64,8 +64,20 @@ const ALIASES = {
   setup2fa: "admin_setup",
 };
 
-function getTemplate(key) {
-  const tpl = ALL_TEMPLATES[ALIASES[String(key || "").toLowerCase()]];
+function cleanHeaderValue(value) {
+  return String(value ?? "").replace(/[\r\n]+/g, " ").trim();
+}
+
+function getTemplate(key, { allowTransactional = true } = {}) {
+  const normalized = String(key || "").trim().toLowerCase();
+  const canonical = Object.prototype.hasOwnProperty.call(ALIASES, normalized)
+    ? ALIASES[normalized]
+    : null;
+  const pool = allowTransactional ? ALL_TEMPLATES : TEMPLATES;
+  const tpl =
+    canonical && Object.prototype.hasOwnProperty.call(pool, canonical)
+      ? pool[canonical]
+      : null;
   if (!tpl) {
     throw new Error(
       `Nieznany szablon maila: "${key}". Dostępne: ${Object.keys(TEMPLATES).join(
@@ -141,8 +153,8 @@ async function fetchCourseForTemplates(courseId) {
 }
 
 // ── Domyślne wartości pól dla szablonu + kursu ──
-async function getTemplateDefaults(templateKey, courseId) {
-  const tpl = getTemplate(templateKey);
+async function getTemplateDefaults(templateKey, courseId, { allowTransactional = false } = {}) {
+  const tpl = getTemplate(templateKey, { allowTransactional });
   const course = await fetchCourseForTemplates(courseId);
   const d = tpl.defaults({ course });
   return {
@@ -166,14 +178,25 @@ async function getTemplateDefaults(templateKey, courseId) {
 // Puste subject/preheader → wartości domyślne szablonu.
 function renderTemplate(
   templateKey,
-  { subject, preheader, values = {}, course = null, recipient = {} } = {}
+  {
+    subject,
+    preheader,
+    values = {},
+    course = null,
+    recipient = {},
+    allowTransactional = false,
+  } = {}
 ) {
-  const tpl = getTemplate(templateKey);
+  const tpl = getTemplate(templateKey, { allowTransactional });
   const d = tpl.defaults({ course });
+  const safeValues =
+    values && typeof values === "object" && !Array.isArray(values) ? values : {};
+  const cleanSubject = cleanHeaderValue(subject) || d.subject;
+  const cleanPreheader = cleanHeaderValue(preheader) || d.preheader;
   return tpl.render({
-    subject: (subject || "").trim() || d.subject,
-    preheader: (preheader || "").trim() || d.preheader,
-    values,
+    subject: cleanSubject,
+    preheader: cleanPreheader,
+    values: safeValues,
     course,
     recipient: {
       firstName: recipient.firstName || "",

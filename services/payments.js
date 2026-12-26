@@ -1,7 +1,112 @@
 const puppeteer = require("puppeteer");
 const numeral = require("numeral");
 
-const year = new Date().getFullYear();
+const INVOICE_TIMEZONE = "Europe/Warsaw";
+const DEFAULT_INVOICE_INSERT_MAX_RETRIES = 5;
+
+// Per-client in-process lock and high-water sequence cache to serialize
+// concurrent invoice number allocations without leaking state across clients/tests.
+const allocationStates = new WeakMap();
+
+function getAllocationState(supabase) {
+  let state = allocationStates.get(supabase);
+  if (!state) {
+    state = { queue: Promise.resolve(), lastSeqByYear: new Map() };
+    allocationStates.set(supabase, state);
+  }
+  return state;
+}
+
+function withInvoiceAllocationLock(supabase, fn) {
+  const state = getAllocationState(supabase);
+  const run = state.queue.then(() => fn(state));
+  state.queue = run.catch(() => {});
+  return run;
+}
+
+function getInvoiceYear(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: INVOICE_TIMEZONE,
+    year: "numeric",
+  }).formatToParts(date);
+  const yearPart = parts.find((p) => p.type === "year");
+  return Number(yearPart ? yearPart.value : date.getUTCFullYear());
+}
+
+// Jan 1 00:00:00 in Europe/Warsaw is always CET (UTC+1) -> Dec 31 23:00:00.000Z of (year - 1).
+function getWarsawYearRange(year) {
+  return {
+    startIso: new Date(Date.UTC(year - 1, 11, 31, 23, 0, 0, 0)).toISOString(),
+    endIso: new Date(Date.UTC(year, 11, 31, 23, 0, 0, 0)).toISOString(),
+  };
+}
+
+function parseInvoiceSequence(invoiceNumber, year) {
+  if (typeof invoiceNumber !== "string") return null;
+  const match = invoiceNumber.trim().match(/^FV\/(\d{4})\/(\d+)$/);
+  if (!match) return null;
+  if (Number(match[1]) !== Number(year)) return null;
+  const seq = Number.parseInt(match[2], 10);
+  return Number.isSafeInteger(seq) && seq > 0 ? seq : null;
+}
+
+function formatInvoiceNumber(year, seq) {
+  return `FV/${year}/${String(seq).padStart(4, "0")}`;
+}
+
+function isUniqueViolation(error) {
+  return String(error?.code || "") === "23505";
+}
+
+function isInvoiceNumberConflict(error) {
+  if (!isUniqueViolation(error)) return false;
+  const detail = [error?.constraint, error?.message, error?.details]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  if (detail.includes("payment_id") || detail.includes("book_order_id")) {
+    return false;
+  }
+  return true;
+}
+
+function resolveNowDate(nowOption) {
+  if (typeof nowOption === "function") return new Date(nowOption());
+  if (nowOption != null) return new Date(nowOption);
+  return new Date();
+}
+
+function toDbError(error, prefix) {
+  if (error instanceof Error) return error;
+  const wrapped = new Error(prefix ? `${prefix}: ${error?.message || String(error)}` : (error?.message || String(error)));
+  if (error && typeof error === "object") {
+    if (error.code !== undefined) wrapped.code = error.code;
+    if (error.details !== undefined) wrapped.details = error.details;
+    if (error.hint !== undefined) wrapped.hint = error.hint;
+  }
+  return wrapped;
+}
+
+async function fetchMaxInvoiceSequence(supabase, year) {
+  const { startIso, endIso } = getWarsawYearRange(year);
+  const { data, error } = await supabase
+    .from("invoices")
+    .select("invoice_number")
+    .gte("created_at", startIso)
+    .lt("created_at", endIso);
+
+  if (error) {
+    console.error(`[generateInvoiceNumber] Błąd odczytu numeracji faktur za ${year}:`, error.message);
+    throw toDbError(error, `Błąd odczytu numeracji faktur za ${year}`);
+  }
+
+  let maxSeq = 0;
+  for (const row of data || []) {
+    const seq = parseInvoiceSequence(row?.invoice_number, year);
+    if (seq !== null && seq > maxSeq) maxSeq = seq;
+  }
+  return maxSeq;
+}
 
 // ── BEZPIECZEŃSTWO (injection w PDF) ─────────────────────────
 // Dane nabywcy i pozycje faktury pochodzą z formularza checkoutu,
@@ -20,15 +125,77 @@ const escNl2br = (s) => esc(s).replace(/\r?\n/g, "<br>");
 // liczby z jsonb mogą przyjść jako string — przepuszczamy tylko sensowne znaki
 const escNum = (v) => esc(String(v ?? "").replace(/[^\d.,\s-]/g, ""));
 
-async function generateInvoiceNumber(supabase) {
-  const { count } = await supabase
-    .from("invoices")
-    .select("*", { count: "exact", head: true })
-    .gte("created_at", `${year}-01-01`)
-    .lte("created_at", `${year}-12-31`);
+async function generateInvoiceNumber(supabase, options = {}) {
+  return withInvoiceAllocationLock(supabase, async (state) => {
+    const year = getInvoiceYear(resolveNowDate(options.now));
+    const dbMax = await fetchMaxInvoiceSequence(supabase, year);
+    const inMemMax = state.lastSeqByYear.get(year) || 0;
+    const next = Math.max(dbMax, inMemMax) + 1;
+    state.lastSeqByYear.set(year, next);
+    return formatInvoiceNumber(year, next);
+  });
+}
 
-  const next = (count || 0) + 1;
-  return `FV/${year}/${String(next).padStart(4, "0")}`;
+async function insertInvoiceWithNumber(supabase, buildRow, options = {}) {
+  const maxRetries = Math.max(
+    1,
+    Number(options.maxRetries) || DEFAULT_INVOICE_INSERT_MAX_RETRIES
+  );
+
+  return withInvoiceAllocationLock(supabase, async (state) => {
+    let minNextSeq = 0;
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      const year = getInvoiceYear(resolveNowDate(options.now));
+      const dbMax = await fetchMaxInvoiceSequence(supabase, year);
+      const inMemMax = state.lastSeqByYear.get(year) || 0;
+      const nextSeq = Math.max(dbMax + 1, inMemMax + 1, minNextSeq);
+      const invoiceNumber = formatInvoiceNumber(year, nextSeq);
+      const row =
+        typeof buildRow === "function"
+          ? buildRow(invoiceNumber)
+          : { ...buildRow, invoice_number: invoiceNumber };
+
+      const { data: invoice, error } = await supabase
+        .from("invoices")
+        .insert(row)
+        .select()
+        .single();
+
+      if (!error) {
+        if (!invoice) {
+          throw new Error("Nie udało się zapisać faktury w bazie danych (brak rekordu).");
+        }
+        state.lastSeqByYear.set(year, nextSeq);
+        return invoice;
+      }
+
+      lastError = error;
+      if (isUniqueViolation(error)) {
+        if (!isInvoiceNumberConflict(error)) {
+          throw new Error("Faktura jest już wystawiona dla tej operacji.");
+        }
+        console.warn(
+          `[insertInvoiceWithNumber] Konflikt numeru faktury ${invoiceNumber} (23505), próba ${attempt}/${maxRetries}`
+        );
+        state.lastSeqByYear.set(year, nextSeq);
+        minNextSeq = nextSeq + 1;
+        continue;
+      }
+
+      console.error("[insertInvoiceWithNumber] Błąd zapisu faktury:", error.message);
+      throw toDbError(error, "Błąd zapisu faktury");
+    }
+
+    console.error(
+      "[insertInvoiceWithNumber] Wyczerpano próby nadania unikalnego numeru faktury:",
+      lastError?.message
+    );
+    throw lastError
+      ? toDbError(lastError, "Nie udało się nadać unikalnego numeru faktury")
+      : new Error("Nie udało się nadać unikalnego numeru faktury.");
+  });
 }
 
 function invoiceTemplate(inv, courseName, userEmail) {
@@ -118,12 +285,13 @@ function invoiceTemplate(inv, courseName, userEmail) {
 }
 
 async function generateInvoicePDF(supabase, invoiceId) {
-  const { data: inv } = await supabase
+  const { data: inv, error: invError } = await supabase
     .from("invoices")
     .select("*")
     .eq("id", invoiceId)
     .single();
 
+  if (invError) throw invError;
   if (!inv) throw new Error("Brak faktury");
 
   const { data: user } = await supabase
@@ -161,4 +329,11 @@ async function generateInvoicePDF(supabase, invoiceId) {
   }
 }
 
-module.exports = { generateInvoiceNumber, generateInvoicePDF };
+module.exports = {
+  generateInvoiceNumber,
+  insertInvoiceWithNumber,
+  generateInvoicePDF,
+  getInvoiceYear,
+  getWarsawYearRange,
+  parseInvoiceSequence,
+};

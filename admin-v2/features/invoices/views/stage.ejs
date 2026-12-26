@@ -44,7 +44,16 @@
                 <% if (item.invoice) { %>
                   <a class="v2-button" href="<%= modulePrefix %>/platnosci/faktura/<%= item.invoice.id %>/pdf" target="_blank">PDF</a>
                 <% } else { %>
-                  <button type="button" class="v2-button" onclick='openInvoiceModal(<%- JSON.stringify(item) %>)'>Generuj</button>
+                  <button
+                    type="button"
+                    class="v2-button"
+                    data-open-invoice-modal
+                    data-payment-id="<%= item.id %>"
+                    data-action="<%= modulePrefix %>/faktury/<%= encodeURIComponent(item.id) %>/faktura"
+                    data-buyer-name="<%= item.buyerName || '' %>"
+                    data-nip="<%= item.nip || '' %>"
+                    data-address="<%= item.address || '' %>"
+                  >Generuj</button>
                 <% } %>
               </td>
             </tr>
@@ -56,9 +65,9 @@
 </section>
 
 <div id="invoiceModal" class="v2-preview-modal hidden">
-  <div class="v2-preview-backdrop" onclick="closeInvoiceModal()"></div>
+  <div class="v2-preview-backdrop" data-close-invoice-modal></div>
   <div class="v2-preview-dialog v2-sponsor-dialog">
-    <div class="v2-preview-head"><strong>Dane do faktury</strong><button type="button" class="v2-button" onclick="closeInvoiceModal()">✕</button></div>
+    <div class="v2-preview-head"><strong>Dane do faktury</strong><button type="button" class="v2-button" data-close-invoice-modal aria-label="Zamknij">✕</button></div>
     <form method="POST" action="" class="v2-detail-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
       <label>Nazwa / Firma<input type="text" name="buyerName" id="mName" required /></label>
@@ -69,16 +78,8 @@
   </div>
 </div>
 
+<script src="/v2/assets/shared/scripts/invoice-modal.js" defer></script>
 <script>
-  function openInvoiceModal(item) {
-    document.getElementById('mName').value = item.buyerName || '';
-    document.getElementById('mNip').value = item.nip || '';
-    document.getElementById('mAddress').value = item.address || '';
-    document.querySelector('#invoiceModal form').action = '<%= modulePrefix %>/faktury/' + item.id + '/faktura';
-    document.getElementById('invoiceModal').classList.remove('hidden');
-  }
-  function closeInvoiceModal() { document.getElementById('invoiceModal').classList.add('hidden'); }
-
   document.getElementById('exportXlsx').addEventListener('click', async function () {
     const button = this;
     button.disabled = true;

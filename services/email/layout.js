@@ -31,10 +31,10 @@ const escAttr = (v) =>
 
 // L6: tylko http(s) + escapowanie atrybutu (blokada javascript: / łamania href).
 function safeHref(url) {
-  const raw = String(url ?? "").trim();
+  const raw = String(url ?? "").replace(/[\u0000-\u001F\u007F]+/g, "").trim();
   try {
     const u = new URL(raw);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return ORG.panel;
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname) return escAttr(ORG.panel);
     return escAttr(u.toString());
   } catch {
     return escAttr(ORG.panel);
@@ -44,7 +44,7 @@ function safeHref(url) {
 const button = (label, url) => `
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:28px 0">
     <tr><td align="center">
-      <a href="${safeHref(url)}" target="_blank"
+      <a href="${safeHref(url)}" target="_blank" rel="noopener noreferrer"
          style="display:inline-block;background:#dc2626;color:#ffffff;text-decoration:none;
                 font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:15px;
                 padding:14px 36px;border-radius:10px;mso-padding-alt:0">
@@ -112,7 +112,7 @@ function renderEmail({ preheader = "", title = "", content = "", footerNote = ""
   <div class="card">
     <div class="brandbar"></div>
     <div class="logo-wrap">
-      <img class="logo" src="cid:ceea-logo" width="230" alt="${ORG.shortName}" />
+      <img class="logo" src="cid:ceea-logo" width="230" alt="${escAttr(ORG.shortName)}" />
     </div>
     <div class="divider"></div>
 
@@ -122,7 +122,7 @@ function renderEmail({ preheader = "", title = "", content = "", footerNote = ""
     </div>
 
     <div class="footer">
-      ${footerNote ? `<p>${footerNote}</p>` : ""}
+      ${footerNote ? `<p>${esc(footerNote)}</p>` : ""}
       <p style="color:#9ca3af">Ta wiadomość została wygenerowana automatycznie. W sprawach kursu pisz na <a href="mailto:${ORG.email}">${ORG.email}</a>.</p>
       <p>W razie pytań: <a href="mailto:${ORG.email}">${ORG.email}</a> &nbsp;|&nbsp; tel. ${ORG.phone}</p>
       <p>${ORG.name}<br />${ORG.address}<br />NIP: ${ORG.nip} &nbsp;·&nbsp; REGON: ${ORG.regon} &nbsp;·&nbsp; KRS: ${ORG.krs}</p>
@@ -136,4 +136,4 @@ function renderEmail({ preheader = "", title = "", content = "", footerNote = ""
   return { html };
 }
 
-module.exports = { renderEmail, button, infoBox, money, esc, ORG };
+module.exports = { renderEmail, button, infoBox, money, esc, escAttr, safeHref, ORG };

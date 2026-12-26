@@ -93,6 +93,20 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     }
   });
 
+  router.post("/platnosci/:id/anuluj", superOnly, async (req, res) => {
+    try {
+      await payments.cancelCoursePayment(supabase, req.params.id);
+      const target =
+        req.body.back === "kursy" ? url(res, `/platnosci/kursy/${req.params.id}`) :
+        req.body.back === "oczekujace" ? url(res, "/platnosci/oczekujace") :
+        base(res);
+      redirect(res, target, "success", "Anulowano płatność.");
+    } catch (error) {
+      const failTarget = req.body.back === "oczekujace" ? url(res, "/platnosci/oczekujace") : base(res);
+      redirect(res, failTarget, "error", error.message);
+    }
+  });
+
   router.post("/platnosci/:id/zaplacono", superOnly, async (req, res) => {
     try {
       const result = await payments.markCoursePaid(supabase, req.params.id);
@@ -117,7 +131,7 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/platnosci/:id/usun-uczestnika", async (req, res) => {
+  router.post("/platnosci/:id/usun-uczestnika", superOnly, async (req, res) => {
     try {
       const result = await payments.deleteCourseParticipant(supabase, req.params.id);
       redirect(res, base(res), "success", `Usunięto ${result.name} z listy uczestników kursu „${result.courseTitle}”.${result.wasPaid ? " Pamiętaj o zwrocie wpłaty!" : ""}`);
@@ -204,9 +218,14 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
   router.post("/platnosci/ksiazki/:id/anuluj", superOnly, async (req, res) => {
     try {
       await payments.cancelOrder(supabase, req.params.id);
-      redirect(res, base(res), "success", "Zamówienie zostało anulowane.");
+      const target =
+        req.body.back === "oczekujace" ? url(res, "/platnosci/oczekujace") :
+        req.body.back === "order" ? url(res, `/platnosci/ksiazki/${req.params.id}`) :
+        base(res);
+      redirect(res, target, "success", "Zamówienie zostało anulowane.");
     } catch (error) {
-      redirect(res, base(res), "error", error.message);
+      const failTarget = req.body.back === "oczekujace" ? url(res, "/platnosci/oczekujace") : base(res);
+      redirect(res, failTarget, "error", error.message);
     }
   });
 

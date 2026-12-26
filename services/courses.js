@@ -12,16 +12,26 @@ function toViewCourse(course) {
   };
 }
 
+function participantKey(row) {
+  return row.user_id || (row.users?.email ? `email:${row.users.email.toLowerCase()}` : `row:${row.id}`);
+}
+
+function paidPaymentsOnly(payments = []) {
+  return (payments || []).filter((row) => row.status == null || row.status === "paid");
+}
+
 function mergeParticipants(enrollments = [], payments = []) {
   const byUser = new Map();
-  const keyOf = (row) => row.user_id || (row.users?.email ? `email:${row.users.email.toLowerCase()}` : `row:${row.id}`);
+  const paidPayments = paidPaymentsOnly(payments);
+  const paidKeys = new Set(paidPayments.map(participantKey));
 
   for (const row of enrollments || []) {
     if (row.status === "canceled") continue;
-    byUser.set(keyOf(row), {
+    if (!paidKeys.has(participantKey(row))) continue;
+    byUser.set(participantKey(row), {
       id: row.id,
       user_id: row.user_id,
-      status: row.status || "active",
+      status: "paid",
       created_at: row.created_at,
       email: row.users?.email || "",
       name: row.users?.name || "",
@@ -29,8 +39,8 @@ function mergeParticipants(enrollments = [], payments = []) {
     });
   }
 
-  for (const row of payments || []) {
-    const key = keyOf(row);
+  for (const row of paidPayments) {
+    const key = participantKey(row);
     const existing = byUser.get(key);
     if (existing) {
       if (!existing.email && row.users?.email) existing.email = row.users.email;
@@ -159,7 +169,7 @@ async function listCourses(supabase, filter = "all") {
     [{ data: materials }, { data: enrollments }, { data: payments }] = await Promise.all([
       supabase.from("materials").select("course_id").in("course_id", ids),
       supabase.from("enrollments").select("course_id, user_id, status").in("course_id", ids),
-      supabase.from("payments").select("course_id, user_id").eq("status", "paid").in("course_id", ids),
+      supabase.from("payments").select("course_id, user_id, status").eq("status", "paid").in("course_id", ids),
     ]);
   }
   const count = (rows, id) => (rows || []).filter((row) => row.course_id === id).length;

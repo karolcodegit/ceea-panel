@@ -60,13 +60,14 @@ function mockSupabase(tables) {
   };
 }
 
-test("listCourses liczy unikalnych uczestników z opłaconych płatności i zapisów", async () => {
+test("listCourses liczy tylko osoby z opłaconą płatnością", async () => {
   const supabase = mockSupabase({
     courses: [{ course_id: "kurs-1", title: "Neurologia", available: true }],
     materials: [],
     enrollments: [
       { course_id: "kurs-1", user_id: "u1", status: "active" },
       { course_id: "kurs-1", user_id: "u2", status: "canceled" },
+      { course_id: "kurs-1", user_id: "u10", status: "active" },
     ],
     payments: [
       { course_id: "kurs-1", user_id: "u1", status: "paid" },
@@ -77,6 +78,7 @@ test("listCourses liczy unikalnych uczestników z opłaconych płatności i zapi
       { course_id: "kurs-1", user_id: "u7", status: "paid" },
       { course_id: "kurs-1", user_id: "u8", status: "paid" },
       { course_id: "kurs-1", user_id: "u9", status: "paid" },
+      { course_id: "kurs-1", user_id: "u10", status: "awaiting_transfer" },
     ],
   });
 
@@ -86,19 +88,22 @@ test("listCourses liczy unikalnych uczestników z opłaconych płatności i zapi
   assert.equal(result[0].participantsCount, 8);
 });
 
-test("listParticipants łączy opłacone płatności z zapisami bez duplikatów", async () => {
+test("listParticipants pomija zapisy bez opłaconej płatności", async () => {
   const supabase = mockSupabase({
     enrollments: [
       { id: "e1", course_id: "kurs-1", user_id: "u1", status: "active", created_at: "2026-01-01", users: { email: "a@b.pl", name: "Anna", surname: "Kowalska" } },
+      { id: "e2", course_id: "kurs-1", user_id: "u3", status: "active", created_at: "2026-01-04", users: { email: "c@b.pl", name: "Ewa", surname: "Lis" } },
     ],
     payments: [
       { id: "p1", course_id: "kurs-1", user_id: "u1", status: "paid", paid_at: "2026-01-02", users: { email: "a@b.pl", name: "Anna", surname: "Kowalska" } },
       { id: "p2", course_id: "kurs-1", user_id: "u2", status: "paid", paid_at: "2026-01-03", users: { email: "b@b.pl", name: "Jan", surname: "Nowak" } },
+      { id: "p3", course_id: "kurs-1", user_id: "u3", status: "awaiting_transfer", created_at: "2026-01-04", users: { email: "c@b.pl", name: "Ewa", surname: "Lis" } },
     ],
   });
 
   const result = await listParticipants(supabase, "kurs-1");
   assert.equal(result.length, 2);
-  assert.deepEqual(result.map((p) => p.status).sort(), ["active", "paid"]);
+  assert.deepEqual(result.map((p) => p.status).sort(), ["paid", "paid"]);
   assert.equal(result[0].email, "b@b.pl");
+  assert.equal(result.some((p) => p.email === "c@b.pl"), false);
 });

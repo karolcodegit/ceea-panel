@@ -418,6 +418,7 @@
             </section>
 
             <%# Strefa niebezpieczna %>
+            <% if (locals.adminUser && adminUser.isSuper) { %>
             <section class="module-card p-5 border border-red-200 dark:border-red-500/30">
               <h2 class="module-title mb-2 text-red-600 dark:text-red-400">Strefa niebezpieczna</h2>
               <p class="text-xs text-gray-500 dark:text-slate-400 mb-3 leading-relaxed">
@@ -430,6 +431,7 @@
                 <button type="submit" class="btn btn-sm btn-delete w-full">Usuń uczestnika</button>
               </form>
             </section>
+            <% } %>
 
           </div>
         </div>

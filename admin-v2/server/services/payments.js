@@ -1,8 +1,22 @@
 const inpost = require("../../../services/inpost");
 const mailer = require("../../../services/mailer");
-const { generateInvoiceNumber, generateInvoicePDF } = require("../../../services/payments");
+const { generateInvoiceNumber, insertInvoiceWithNumber, generateInvoicePDF } = require("../../../services/payments");
 const { helpers: ops } = require("../../../routes/platnosci");
 const { payloadFieldLabel } = require("../view-helpers");
+
+async function insertInvoiceRecord(supabase, buildRow) {
+  if (typeof insertInvoiceWithNumber === "function") {
+    return insertInvoiceWithNumber(supabase, buildRow);
+  }
+  const number = await generateInvoiceNumber(supabase);
+  const { data: invoice, error } = await supabase
+    .from("invoices")
+    .insert(buildRow(number))
+    .select()
+    .single();
+  if (error) throw error;
+  return invoice;
+}
 
 const CEEA_API = process.env.CEEA_API_URL;
 const CEEA_ADMIN_KEY = process.env.CEEA_ADMIN_KEY;
@@ -154,6 +168,7 @@ async function listAwaitingTransfers(supabase, { type = "all", q = "" } = {}) {
     createdAt: payment.created_at,
     href: `/platnosci/kursy/${payment.id}`,
     markPaidAction: `/platnosci/${payment.id}/zaplacono`,
+    cancelAction: `/platnosci/${payment.id}/anuluj`,
   }));
   let books = (ordersResult.data || []).map((order) => ({
     kind: "book",
@@ -168,6 +183,7 @@ async function listAwaitingTransfers(supabase, { type = "all", q = "" } = {}) {
     createdAt: order.created_at,
     href: `/platnosci/ksiazki/${order.id}`,
     markPaidAction: `/platnosci/ksiazki/${order.id}/zaplacono`,
+    cancelAction: `/platnosci/ksiazki/${order.id}/anuluj`,
   }));
   if (search) {
     const matches = (item) =>
@@ -291,12 +307,13 @@ async function getBookOrder(supabase, id) {
 }
 
 async function createCourseInvoice(supabase, id, body) {
-  const { payment } = await getCoursePayment(supabase, id);
-  if (payment.invoice_id || payment.invoices) throw new Error("Faktura jest już wystawiona dla tej płatności.");
+  const { payment, invoice: existingInvoice } = await getCoursePayment(supabase, id);
+  if (payment.invoice_id || payment.invoices || existingInvoice) {
+    throw new Error("Faktura jest już wystawiona dla tej płatności.");
+  }
   const payload = payment.payload || {};
   const buyerName = (body.buyerName || payload.InvoiceName || payload.invoiceName || "").trim();
   if (!buyerName) throw new Error("Podaj nazwę nabywcy.");
-  const number = await generateInvoiceNumber(supabase);
   const gross = Number(payment.amount) || 0;
   const net = +(gross / 1.23).toFixed(2);
   const vat = +(gross - net).toFixed(2);
@@ -309,7 +326,7 @@ async function createCourseInvoice(supabase, id, body) {
     vat_amount: vat,
     gross_price: gross,
   }];
-  const { data: invoice, error } = await supabase.from("invoices").insert({
+  const invoice = await insertInvoiceRecord(supabase, (number) => ({
     invoice_number: number,
     payment_id: id,
     user_id: payment.user_id,
@@ -323,25 +340,28 @@ async function createCourseInvoice(supabase, id, body) {
     total_gross: gross,
     items,
     status: payment.status === "paid" ? "paid" : "issued",
-  }).select().single();
-  if (error) throw error;
-  await supabase.from("payments").update({ invoice_id: invoice.id }).eq("id", id);
+  }));
+  const { error: linkError } = await supabase.from("payments").update({ invoice_id: invoice.id }).eq("id", id);
+  if (linkError) {
+    console.error(`[v2/createCourseInvoice] Błąd powiązania faktury ${invoice.invoice_number} z płatnością ${id}:`, linkError.message);
+    throw new Error(`Faktura ${invoice.invoice_number} została zapisana, ale nie udało się powiązać jej z płatnością: ${linkError.message}`);
+  }
   return invoice;
 }
 
 async function createBookInvoice(supabase, id, body) {
   const { order } = await getBookOrder(supabase, id);
   if (order.invoice_id) throw new Error("Faktura jest już wystawiona dla tego zamówienia.");
-  const { data: existing } = await supabase.from("invoices").select("id, invoice_number").eq("book_order_id", order.id).limit(1).maybeSingle();
+  const { data: existing, error: existingError } = await supabase.from("invoices").select("id, invoice_number").eq("book_order_id", order.id).limit(1).maybeSingle();
+  if (existingError) throw existingError;
   if (existing) throw new Error(`Faktura ${existing.invoice_number} jest już wystawiona.`);
   const defaults = ops.bookInvoiceDefaults(order);
   const buyerName = (body.buyerName || "").trim() || defaults.name;
   if (!buyerName) throw new Error("Podaj nazwę nabywcy (klient nie uzupełnił danych do faktury).");
-  const number = await generateInvoiceNumber(supabase);
   const items = ops.bookInvoiceItems(order);
   const totalNet = +items.reduce((sum, line) => sum + line.net_price, 0).toFixed(2);
   const totalGross = +items.reduce((sum, line) => sum + line.gross_price, 0).toFixed(2);
-  const { data: invoice, error } = await supabase.from("invoices").insert({
+  const invoice = await insertInvoiceRecord(supabase, (number) => ({
     invoice_number: number,
     payment_id: null,
     book_order_id: order.id,
@@ -356,9 +376,12 @@ async function createBookInvoice(supabase, id, body) {
     total_gross: totalGross,
     items,
     status: ["paid", "shipped", "completed"].includes(order.status) ? "paid" : "issued",
-  }).select().single();
-  if (error) throw error;
-  await supabase.from("book_orders").update({ invoice_id: invoice.id }).eq("id", order.id);
+  }));
+  const { error: linkError } = await supabase.from("book_orders").update({ invoice_id: invoice.id }).eq("id", order.id);
+  if (linkError) {
+    console.error(`[v2/createBookInvoice] Błąd powiązania faktury ${invoice.invoice_number} z zamówieniem ${order.id}:`, linkError.message);
+    throw new Error(`Faktura ${invoice.invoice_number} została zapisana, ale nie udało się powiązać jej z zamówieniem: ${linkError.message}`);
+  }
   return invoice;
 }
 
@@ -366,7 +389,13 @@ async function markCoursePaid(supabase, id) {
   const { data: payment, error } = await supabase.from("payments").select("order_number, invoice_id").eq("id", id).single();
   if (error || !payment) throw new Error("Nie znaleziono płatności");
   const json = await apiPost("/mark-paid", { orderNumber: payment.order_number });
-  if (payment.invoice_id) await supabase.from("invoices").update({ status: "paid" }).eq("id", payment.invoice_id);
+  if (payment.invoice_id) {
+    const { error: invoiceError } = await supabase.from("invoices").update({ status: "paid" }).eq("id", payment.invoice_id);
+    if (invoiceError) {
+      console.error(`[v2/markCoursePaid] Błąd aktualizacji faktury ${payment.invoice_id}:`, invoiceError.message);
+      throw new Error("Wpłata zaksięgowana, ale nie udało się zaktualizować statusu faktury: " + invoiceError.message);
+    }
+  }
   return json;
 }
 
@@ -374,10 +403,16 @@ async function markBookPaid(supabase, id) {
   const { data: order, error } = await supabase.from("book_orders").select("*").eq("id", id).single();
   if (error || !order) throw new Error("Nie znaleziono zamówienia");
   const json = await apiPost("/book-mark-paid", { orderId: id, orderNumber: order.order_number });
-  if (order.invoice_id) await supabase.from("invoices").update({ status: "paid" }).eq("id", order.invoice_id);
+  if (order.invoice_id) {
+    const { error: invoiceError } = await supabase.from("invoices").update({ status: "paid" }).eq("id", order.invoice_id);
+    if (invoiceError) {
+      console.error(`[v2/markBookPaid] Błąd aktualizacji faktury ${order.invoice_id}:`, invoiceError.message);
+      throw new Error("Wpłata zaksięgowana, ale nie udało się zaktualizować statusu faktury: " + invoiceError.message);
+    }
+  }
   let shipmentMessage = "";
   try {
-    shipmentMessage = ops.shipMsgFromAuto(await ops.ensureShipmentAfterPaid(order));
+    shipmentMessage = ops.shipMsgFromAuto(await ops.ensureShipmentAfterPaid(order, { supabase }));
   } catch (shipmentError) {
     shipmentMessage = " UWAGA: nie utworzono przesyłki (" + shipmentError.message + ") — utwórz ją ręcznie ze szczegółów zamówienia.";
   }
@@ -412,6 +447,15 @@ async function editCourseParticipant(supabase, id, body) {
   return { emailChanged };
 }
 
+async function cancelCoursePayment(supabase, id) {
+  const { data: payment, error } = await supabase.from("payments").select("id, status").eq("id", id).single();
+  if (error || !payment) throw new Error("Nie znaleziono płatności");
+  if (payment.status === "canceled") throw new Error("Płatność jest już anulowana.");
+  if (payment.status === "paid") throw new Error("Opłaconej płatności nie można anulować tym przyciskiem.");
+  const { error: updateError } = await supabase.from("payments").update({ status: "canceled" }).eq("id", payment.id);
+  if (updateError) throw new Error("Błąd anulowania płatności: " + updateError.message);
+}
+
 async function deleteCourseParticipant(supabase, id) {
   const { data: payment, error } = await supabase.from("payments").select("*, users(name, surname, email), courses(title)").eq("id", id).single();
   if (error || !payment) throw new Error("Nie znaleziono płatności");
@@ -432,27 +476,15 @@ async function deleteCourseParticipant(supabase, id) {
   return { name: `${name} ${surname}`.trim() || email, courseTitle, wasPaid };
 }
 
-async function createShipment(supabase, id, size) {
-  const { data: order, error } = await supabase.from("book_orders").select("*").eq("id", id).single();
-  if (error || !order) throw new Error("Nie znaleziono zamówienia");
-  if (ops.shipmentIdOf(order) || order.tracking_number) throw new Error("Przesyłka już utworzona" + (order.tracking_number ? ` (numer: ${order.tracking_number})` : ""));
-  if (order.status !== "paid") throw new Error("Zamówienie nie jest opłacone — najpierw oznacz płatność.");
-  const kind = ops.deliveryKindOf(order);
-  let shipment;
-  if (kind === "courier") shipment = await inpost.createCourierShipment(order, size, "dispatch_order");
-  else if (kind === "parcel_locker") shipment = await inpost.createLockerShipment(order, size);
-  else throw new Error(`Nieznana metoda dostawy „${order.delivery_method}” — utwórz przesyłkę bezpośrednio w Managerze InPost.`);
-  await ops.saveShipmentToOrder(order.id, shipment, size);
-  try {
-    const ready = await inpost.waitUntilLabelReady(shipment.id);
-    if (ready.trackingNumber || ready.status) {
-      shipment = { ...shipment, status: ready.status || shipment.status, trackingNumber: ready.trackingNumber || shipment.trackingNumber };
-      await ops.saveShipmentToOrder(order.id, shipment, size);
-    }
-  } catch (error) {
-    console.error("[v2/ksiazki/wyslij] waitUntilLabelReady:", error.message);
-  }
-  await ops.notifyLabelReady(order, shipment);
+async function createShipment(supabase, id, size, options = {}) {
+  const { order, shipment } = await ops.createManualShipment(supabase, id, {
+    size,
+    sendingMethod: options.sendingMethod || "dispatch_order",
+    inpostClient: options.inpost || inpost,
+    now: options.now,
+  });
+  const notify = options.notifyLabelReady || ops.notifyLabelReady;
+  await notify(order, shipment);
   return shipment;
 }
 
@@ -461,7 +493,14 @@ async function markOrderShipped(supabase, id) {
   if (error || !order) throw new Error("Nie znaleziono zamówienia");
   if (order.status === "shipped") throw new Error("Zamówienie jest już oznaczone jako wysłane.");
   if (order.status !== "paid") throw new Error("Najpierw zaksięguj płatność (przycisk „Zapłacono”).");
-  await supabase.from("book_orders").update({ status: "shipped", shipped_at: new Date().toISOString() }).eq("id", order.id);
+  const { error: updateError } = await supabase
+    .from("book_orders")
+    .update({ status: "shipped", shipped_at: new Date().toISOString() })
+    .eq("id", order.id);
+  if (updateError) {
+    console.error(`[v2/markOrderShipped] Błąd zapisu statusu wysyłki zamówienia ${order.id}:`, updateError.message);
+    throw new Error("Błąd zapisu statusu wysyłki: " + updateError.message);
+  }
   if (order.email) await ops.trySendMail("wysyłka zamówienia", () => mailer.sendShipmentSentEmail(order.email, order));
 }
 
@@ -471,8 +510,12 @@ async function cancelShipment(supabase, id) {
   const shipmentId = ops.shipmentIdOf(order);
   if (!shipmentId) throw new Error("To zamówienie nie ma przesyłki InPost.");
   await inpost.cancelShipment(shipmentId);
-  await ops.clearShipmentFromOrder(order.id);
-  await supabase.from("book_orders").update({ status: "paid" }).eq("id", order.id);
+  await ops.clearShipmentFromOrder(order.id, supabase);
+  const { error: updateError } = await supabase.from("book_orders").update({ status: "paid" }).eq("id", order.id);
+  if (updateError) {
+    console.error(`[v2/cancelShipment] Błąd aktualizacji statusu zamówienia ${order.id}:`, updateError.message);
+    throw new Error("Błąd aktualizacji statusu zamówienia: " + updateError.message);
+  }
   if (order.email) await ops.trySendMail("anulowanie przesyłki", () => mailer.sendShipmentCanceledEmail(order.email, order));
 }
 
@@ -483,9 +526,13 @@ async function cancelOrder(supabase, id) {
   const shipmentId = ops.shipmentIdOf(order);
   if (shipmentId) {
     await inpost.cancelShipment(shipmentId);
-    await ops.clearShipmentFromOrder(order.id);
+    await ops.clearShipmentFromOrder(order.id, supabase);
   }
-  await supabase.from("book_orders").update({ status: "canceled" }).eq("id", order.id);
+  const { error: updateError } = await supabase.from("book_orders").update({ status: "canceled" }).eq("id", order.id);
+  if (updateError) {
+    console.error(`[v2/cancelOrder] Błąd anulowania zamówienia ${order.id}:`, updateError.message);
+    throw new Error("Błąd zapisu anulowania zamówienia: " + updateError.message);
+  }
   if (order.email) await ops.trySendMail("anulowanie zamówienia", () => mailer.sendOrderCanceledEmail(order.email, order, { wasPaid: order.status === "paid" }));
 }
 
@@ -501,7 +548,10 @@ async function getLabelPdf(supabase, id) {
       const patch = { inpost_status_at: new Date().toISOString() };
       if (ready.status) patch.inpost_status = ready.status;
       if (ready.trackingNumber) patch.tracking_number = String(ready.trackingNumber);
-      await supabase.from("book_orders").update(patch).eq("id", order.id);
+      const { error: updateError } = await supabase.from("book_orders").update(patch).eq("id", order.id);
+      if (updateError) {
+        console.error(`[v2/getLabelPdf] Błąd aktualizacji statusu przesyłki ${order.id}:`, updateError.message);
+      }
     }
     return { pdf: await inpost.getLabelPdf(shipmentId), shipmentId };
   }
@@ -845,6 +895,7 @@ module.exports = {
   createBookInvoice,
   markCoursePaid,
   markBookPaid,
+  cancelCoursePayment,
   editCourseParticipant,
   deleteCourseParticipant,
   createShipment,

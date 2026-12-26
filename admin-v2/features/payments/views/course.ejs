@@ -22,6 +22,11 @@
         <input type="hidden" name="back" value="kursy" />
         <button class="v2-button v2-button-primary" type="submit">Zaksięguj wpłatę</button>
       </form>
+      <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/anuluj" onsubmit="return confirm('Anulować tę płatność? Zniknie z listy oczekujących.')">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <input type="hidden" name="back" value="kursy" />
+        <button class="v2-button" type="submit">Anuluj</button>
+      </form>
     <% } %>
   </div>
 
@@ -123,14 +128,16 @@
         <% } %>
       </section>
 
-      <section class="v2-panel v2-detail-card is-danger">
-        <h2>Usunięcie uczestnika</h2>
-        <p class="v2-muted">Usuwa zapis na kurs i rekord płatności. Konto użytkownika i faktura zostają.</p>
-        <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/usun-uczestnika" onsubmit="return confirm('Usunąć tego uczestnika z listy kursu i rekord płatności?')">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <button class="v2-button is-danger" type="submit">Usuń uczestnika</button>
-        </form>
-      </section>
+      <% if (adminUser && adminUser.isSuper) { %>
+        <section class="v2-panel v2-detail-card is-danger">
+          <h2>Usunięcie uczestnika</h2>
+          <p class="v2-muted">Usuwa zapis na kurs i rekord płatności. Konto użytkownika i faktura zostają.</p>
+          <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/usun-uczestnika" onsubmit="return confirm('Usunąć tego uczestnika z listy kursu i rekord płatności?')">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <button class="v2-button is-danger" type="submit">Usuń uczestnika</button>
+          </form>
+        </section>
+      <% } %>
     </aside>
   </div>
 </section>

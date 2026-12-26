@@ -121,7 +121,7 @@ router.post("/api/media/usun", adminOnly, requireAdmin, async (req, res) => {
 });
 
 // ── API: podpis dla Media Library widget (wybór z galerii) ──
-router.get("/api/media/sign", adminOnly, requireAdmin, async (req, res) => {
+router.get("/api/media/sign", adminOnly, requireAdmin, superOnly, async (req, res) => {
   try {
     const username = process.env.CLOUDINARY_ML_USER; // email konta Cloudinary
     if (!CLOUD || !API_KEY || !API_SECRET || !username) {

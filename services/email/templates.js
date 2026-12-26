@@ -16,12 +16,14 @@
 // ═══════════════════════════════════════════════════════════════
 
 const { renderEmail, infoBox, button, esc } = require("./layout");
+const { sanitizeEmailHtml } = require("./sanitizeHtml");
 
 const SITE_URL = "https://ceea.org.pl";
 const PANEL_URL = process.env.PANEL_URL || "https://panel.ceea.org.pl";
 
 // ── Pomocnicze ──
 const nl2br = (v) => esc(v).replace(/\r?\n/g, "<br />");
+const cleanLine = (v) => String(v ?? "").replace(/[\r\n]+/g, " ").trim();
 
 function greeting(recipient = {}) {
   const name = (recipient.firstName || "").trim();
@@ -57,7 +59,7 @@ function section(title, inner) {
 
 // CTA — opakowanie na button() z layoutu (czytelniejsze w szablonach)
 function ctaButton(label, url) {
-  if (!label || !url) return "";
+  if (!String(label ?? "").trim() || !String(url ?? "").trim()) return "";
   return button(label, url);
 }
 
@@ -77,6 +79,7 @@ function htmlToText(html) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
     .replace(/&#847;|&zwnj;/g, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -347,19 +350,21 @@ const TEMPLATES = {
       };
     },
     render({ subject, preheader, values, course, recipient }) {
-      // body to HTML z edytora Quill — celowo NIE escapujemy
+      const safeSubject = cleanLine(subject);
+      const safePreheader = cleanLine(preheader);
+      const safeBody = sanitizeEmailHtml(values?.body);
       const content = [
         greeting(recipient),
-        String(values.body || ""),
+        safeBody,
         CLOSING,
       ].join("\n");
 
       const { html } = renderEmail({
-        preheader,
-        title: values.heading,
+        preheader: safePreheader,
+        title: values?.heading,
         content,
       });
-      return { subject, preheader, html, text: htmlToText(html) };
+      return { subject: safeSubject, preheader: safePreheader, html, text: htmlToText(html) };
     },
   },
 };

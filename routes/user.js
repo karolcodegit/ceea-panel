@@ -13,6 +13,12 @@ const { sendPasswordEmail, sendPasswordResetEmail } = require("../services/maile
 const { generatePassword, hashPassword, verifyPassword } = require("../services/passwords");
 const { siteCors } = require("../middleware/siteCors");
 const { absoluteUrl } = require("../utils/absoluteUrl");
+const {
+  isUnpaidCourseStatus,
+  isUnpaidBookStatus,
+  cancelOwnUnpaidCourse,
+  cancelOwnUnpaidBook,
+} = require("../services/userCancel");
 const crypto = require("crypto");
 
 // ── Reset hasła jednorazowym linkiem (audyt #7) ──
@@ -251,6 +257,7 @@ async function fetchActiveCourse() {
 
 const ORDER_STATUS_PL = {
   awaiting_transfer: { label: "Oczekuje na płatność", tone: "amber" },
+  awaiting_payment: { label: "Oczekuje na płatność online", tone: "amber" },
   paid: { label: "Opłacone", tone: "blue" },
   shipped: { label: "Wysłane", tone: "green" },
   canceled: { label: "Anulowane", tone: "gray" },
@@ -308,6 +315,7 @@ function mapBookOrder(o) {
     shippedLabel: fmtDatePL(o.shipped_at),
     amountLabel: fmtPLN(o.amount),
     statusLabel: st.label,
+    canCancel: isUnpaidBookStatus(o.status),
     statusTone: st.tone,
     deliveryLabel: DELIVERY_PL[o.delivery_method] || o.delivery_method || "—",
     addressLine: [o.street, [o.postcode, o.city].filter(Boolean).join(" ")].filter(Boolean).join(", "),
@@ -591,6 +599,14 @@ router.get("/kursy", userOnly, requireAuth, async (req, res) => {
           .eq("user_id", user.id).eq("status", "paid")
       : { data: [] };
 
+    const { data: unpaidPayments } = user
+      ? await supabase
+          .from("payments")
+          .select("id, course_id, status, order_number, amount, created_at")
+          .eq("user_id", user.id)
+          .in("status", ["awaiting_transfer", "awaiting_payment"])
+      : { data: [] };
+
     const ids = [...new Set([
       ...(enrollments || []).map((e) => e.course_id),
       ...(paidPayments || []).map((p) => p.course_id),
@@ -611,15 +627,43 @@ router.get("/kursy", userOnly, requireAuth, async (req, res) => {
         materials: (materials || []).filter((m) => m.course_id === c.id),
       }));
 
+    const unpaid = (unpaidPayments || [])
+      .filter((payment) => isUnpaidCourseStatus(payment.status))
+      .map((payment) => {
+        const course = datoCourses.find((c) => c.id === payment.course_id);
+        return {
+          id: payment.id,
+          title: course?.nameCourse || "Kurs CEEA",
+          dateLabel: course?.dateLabel || "",
+          orderNumber: payment.order_number || "",
+          amountLabel: fmtPLN(payment.amount),
+          statusLabel: payment.status === "awaiting_payment" ? "Oczekuje na płatność online" : "Oczekuje na płatność",
+        };
+      });
+
     res.render("user-dashboard", {
       title: "Moje kursy — CEEA",
       user: req.session.user,
+      query: req.query,
+      unpaid,
       active: myCourses.filter((c) => c.available),
       archive: myCourses.filter((c) => !c.available),
     });
   } catch (err) {
     console.error("Błąd serwera (dashboard):", err);
-    res.render("user-dashboard", { title: "Moje kursy — CEEA", user: req.session.user, active: [], archive: [] });
+    res.render("user-dashboard", { title: "Moje kursy — CEEA", user: req.session.user, query: req.query, unpaid: [], active: [], archive: [] });
+  }
+});
+
+router.post("/kursy/:id/anuluj", userOnly, requireAuth, async (req, res) => {
+  try {
+    await cancelOwnUnpaidCourse(supabase, {
+      userId: req.session.user.id,
+      paymentId: req.params.id,
+    });
+    res.redirect("/kursy?success=" + encodeURIComponent("Zgłoszenie zostało anulowane."));
+  } catch (err) {
+    res.redirect("/kursy?error=" + encodeURIComponent(err.message || "Nie udało się anulować zgłoszenia."));
   }
 });
 
@@ -630,7 +674,8 @@ router.get("/ksiazki", userOnly, requireAuth, async (req, res) => {
     res.render("user-ksiazki", {
       title: "Książki — CEEA",
       user: req.session.user,
-      orders,
+      query: req.query,
+      orders: orders.map((order) => ({ ...order, canCancel: isUnpaidBookStatus(order.status) })),
       shopUrl: `${MAIN_SITE_URL}/ksiazki`,
     });
   } catch (err) {
@@ -638,9 +683,22 @@ router.get("/ksiazki", userOnly, requireAuth, async (req, res) => {
     res.render("user-ksiazki", {
       title: "Książki — CEEA",
       user: req.session.user,
+      query: req.query,
       orders: [],
       shopUrl: `${MAIN_SITE_URL}/ksiazki`,
     });
+  }
+});
+
+router.post("/ksiazki/:id/anuluj", userOnly, requireAuth, async (req, res) => {
+  try {
+    await cancelOwnUnpaidBook(supabase, {
+      email: req.session.user.email,
+      orderId: req.params.id,
+    });
+    res.redirect("/ksiazki?success=" + encodeURIComponent("Zamówienie zostało anulowane."));
+  } catch (err) {
+    res.redirect("/ksiazki?error=" + encodeURIComponent(err.message || "Nie udało się anulować zamówienia."));
   }
 });
 

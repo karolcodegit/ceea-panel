@@ -80,23 +80,55 @@
   });
 
   // Motyw: wspólny klucz z pozostałą częścią panelu.
-  var themeSelect = document.querySelector("[data-v2-theme-select]");
-  function applyTheme(theme) {
-    var dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  var themeWrap = document.getElementById("v2ThemeMenu");
+  var themeButton = themeWrap && themeWrap.querySelector("[data-v2-theme-button]");
+  var themeDropdown = themeWrap && themeWrap.querySelector("[data-v2-theme-dropdown]");
+  var themeOptions = themeDropdown
+    ? Array.prototype.slice.call(themeDropdown.querySelectorAll("[data-v2-theme-option]"))
+    : [];
+  var themeLabels = { light: "Jasny", dark: "Ciemny", system: "System" };
+
+  function normalizeTheme(theme) {
+    return theme === "light" || theme === "dark" || theme === "system" ? theme : "system";
+  }
+
+  function applyTheme(theme, emit) {
+    var mode = normalizeTheme(theme);
+    var dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("v2-dark", dark);
     document.documentElement.classList.toggle("dark", dark);
-    document.documentElement.setAttribute("data-v2-theme", theme);
+    document.documentElement.setAttribute("data-v2-theme", mode);
+    themeOptions.forEach(function (opt) {
+      opt.setAttribute("aria-checked", String(opt.getAttribute("data-v2-theme-option") === mode));
+    });
+    if (themeButton) {
+      var label = themeLabels[mode] || themeLabels.system;
+      themeButton.setAttribute("aria-label", "Motyw interfejsu: " + label);
+      themeButton.setAttribute("title", "Motyw: " + label);
+    }
+    if (emit) {
+      document.dispatchEvent(new CustomEvent("v2:theme-change", { detail: { theme: mode, dark: dark } }));
+    }
   }
-  if (themeSelect) {
-    var savedTheme = localStorage.getItem("ceea-theme") || "system";
-    themeSelect.value = savedTheme;
-    themeSelect.addEventListener("change", function () {
-      localStorage.setItem("ceea-theme", themeSelect.value);
-      applyTheme(themeSelect.value);
-    });
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
-      if ((localStorage.getItem("ceea-theme") || "system") === "system") applyTheme("system");
-    });
+
+  function closeTheme(restoreFocus) {
+    if (!themeDropdown || !themeButton || themeDropdown.hidden) return;
+    themeDropdown.hidden = true;
+    themeButton.setAttribute("aria-expanded", "false");
+    if (restoreFocus) themeButton.focus();
+  }
+
+  function openTheme(focusTarget) {
+    if (!themeDropdown || !themeButton) return;
+    closeUser();
+    themeDropdown.hidden = false;
+    themeButton.setAttribute("aria-expanded", "true");
+    if (focusTarget === "last" && themeOptions.length) {
+      themeOptions[themeOptions.length - 1].focus();
+    } else if (focusTarget === "active" || focusTarget === "first") {
+      var activeOpt = themeOptions.find(function (opt) { return opt.getAttribute("aria-checked") === "true"; });
+      (focusTarget === "active" && activeOpt ? activeOpt : themeOptions[0]).focus();
+    }
   }
 
   // Menu konta.
@@ -108,10 +140,80 @@
     userDropdown.hidden = true;
     userButton.setAttribute("aria-expanded", "false");
   }
+
+  if (themeButton && themeDropdown) {
+    var savedTheme = normalizeTheme(localStorage.getItem("ceea-theme"));
+    applyTheme(savedTheme, false);
+
+    themeButton.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (themeDropdown.hidden) {
+        openTheme(e.detail === 0 ? "active" : null);
+      } else {
+        closeTheme(false);
+      }
+    });
+
+    themeButton.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        openTheme("active");
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        openTheme("last");
+      }
+    });
+
+    themeDropdown.addEventListener("keydown", function (e) {
+      if (!themeOptions.length) return;
+      var idx = themeOptions.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        themeOptions[(idx + 1 + themeOptions.length) % themeOptions.length].focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        themeOptions[(idx - 1 + themeOptions.length) % themeOptions.length].focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        themeOptions[0].focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        themeOptions[themeOptions.length - 1].focus();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeTheme(true);
+      } else if (e.key === "Tab") {
+        closeTheme(false);
+      }
+    });
+
+    themeOptions.forEach(function (opt) {
+      opt.addEventListener("click", function () {
+        var value = normalizeTheme(opt.getAttribute("data-v2-theme-option"));
+        localStorage.setItem("ceea-theme", value);
+        applyTheme(value, true);
+        closeTheme(true);
+      });
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!themeWrap.contains(e.target)) closeTheme(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !themeDropdown.hidden) closeTheme(true);
+    });
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+      if (normalizeTheme(localStorage.getItem("ceea-theme")) === "system") {
+        applyTheme("system", true);
+      }
+    });
+  }
+
   if (userButton && userDropdown) {
     userButton.addEventListener("click", function (e) {
       e.stopPropagation();
       var willOpen = userDropdown.hidden;
+      if (willOpen) closeTheme(false);
       userDropdown.hidden = !willOpen;
       userButton.setAttribute("aria-expanded", String(willOpen));
     });

@@ -28,6 +28,8 @@ const TYPE_PATHS = {
   sponsor: "/sponsorzy",
   sponsorzy: "/sponsorzy",
   faq: "/faq",
+  chat: "/zgloszenia",
+  zgloszenia: "/zgloszenia",
   media: "/media",
 };
 

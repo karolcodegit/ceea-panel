@@ -190,14 +190,40 @@
         </div>
 
         <%# ════ OSTATNIA AKTYWNOŚĆ ════ %>
+        <%
+          const act = locals.activity || {
+            errorCount: (logs || []).filter((l) => l.status !== 'sent').length,
+            sentCount: (logs || []).filter((l) => l.status === 'sent').length,
+            sentLimit: 10,
+          };
+        %>
+        <% if (locals.retried) { %>
+          <div class="mt-4 px-4 py-2.5 rounded-xl bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300 text-sm"><%= retried %></div>
+        <% } %>
+        <% if (locals.info) { %>
+          <div class="mt-4 px-4 py-2.5 rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200 text-sm"><%= info %></div>
+        <% } %>
+        <% if (stats && stats.cooldownUntil) { %>
+          <div class="mt-4 px-4 py-2.5 rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200 text-sm">
+            <%= stats.cooldownReason || 'Pauza kolejki z powodu limitu Polpo' %> · kolejna automatyczna próba ok. <%= new Date(stats.cooldownUntil).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) %>.
+          </div>
+        <% } %>
         <section class="module-card p-4 sm:p-5 mt-6">
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
             <h2 class="text-sm font-semibold text-gray-700 dark:text-slate-300">
               Ostatnia aktywność
             </h2>
-            <span class="text-xs text-gray-400 dark:text-slate-500"
-              >Ostatnie 20 wpisów</span
-            >
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="text-xs text-gray-400 dark:text-slate-500">
+                Wszystkie z błędem (<%= act.errorCount %>) + ostatnie <%= act.sentLimit %> wysłanych (<%= act.sentCount %>)
+              </span>
+              <% if (act.errorCount > 0) { %>
+                <form method="POST" action="<%= adminPrefix %>/maile/retry-all" onsubmit="return confirm('Ponowić wszystkie niewysłane wiadomości z błędem (<%= act.errorCount %>)?')">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <button type="submit" class="btn btn-sm btn-primary">Ponów wszystkie nieudane (<%= act.errorCount %>)</button>
+                </form>
+              <% } %>
+            </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm">
@@ -208,14 +234,15 @@
                   <th class="py-2 pr-4 font-medium">Data</th>
                   <th class="py-2 pr-4 font-medium">Odbiorca</th>
                   <th class="py-2 pr-4 font-medium">Status</th>
-                  <th class="py-2 font-medium">Wiadomość</th>
+                  <th class="py-2 pr-4 font-medium">Wiadomość</th>
+                  <th class="py-2 font-medium">Akcje</th>
                 </tr>
               </thead>
               <tbody>
                 <% if (!logs || logs.length === 0) { %>
                 <tr>
                   <td
-                    colspan="4"
+                    colspan="5"
                     class="py-6 text-center text-sm text-gray-400 dark:text-slate-500"
                   >
                     Brak wpisów — nic jeszcze nie wysłano.
@@ -223,19 +250,20 @@
                 </tr>
                 <% } %> <% (logs || []).forEach(l => { %>
                 <% const st = (l.status || '').toLowerCase(); %>
-                <% const badge = st === 'sent'
+                <% const isSent = st === 'sent'; %>
+                <% const isAutoRetrying = !isSent && st === 'pending'; %>
+                <% const displayAt = isSent ? (l.sent_at || l.created_at) : l.created_at; %>
+                <% const badge = isSent
                   ? 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300'
-                  : (st === 'failed' || st === 'error'
-                    ? 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300'
-                    : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'); %>
+                  : 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300'; %>
                 <tr
                   class="border-b border-gray-50 dark:border-slate-800 last:border-0"
                 >
                   <td
                     class="py-2.5 pr-4 text-xs text-gray-500 dark:text-slate-400 whitespace-nowrap"
                   >
-                    <%= l.created_at ? new
-                    Date(l.created_at).toLocaleString('pl-PL', { day: '2-digit',
+                    <%= displayAt ? new
+                    Date(displayAt).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit',
                     month: '2-digit', hour: '2-digit', minute: '2-digit' }) :
                     '—' %>
                   </td>
@@ -247,13 +275,28 @@
                   <td class="py-2.5 pr-4">
                     <span
                       class="inline-block px-2 py-0.5 rounded-full text-xs font-medium <%= badge %>"
-                      ><%= l.status || '—' %></span
+                      ><%= isSent ? 'wysłany' : (isAutoRetrying ? 'błąd · auto-ponowienie' : 'błąd') %></span
                     >
+                    <% if (isAutoRetrying && l.scheduled_at) { %>
+                    <span class="block text-[11px] text-gray-400 dark:text-slate-500 mt-0.5">
+                      Auto-próba: <%= new Date(l.scheduled_at).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) %>
+                    </span>
+                    <% } %>
                   </td>
-                  <td class="py-2.5 text-gray-500 dark:text-slate-400 text-xs">
+                  <td class="py-2.5 pr-4 text-gray-500 dark:text-slate-400 text-xs">
                     <%= l.subject || l.template_key || '—' %> <% if
                     (l.error_message) { %>
                     <span class="block text-red-500"><%= l.error_message %></span>
+                    <% } %>
+                  </td>
+                  <td class="py-2.5 whitespace-nowrap">
+                    <% if (!isSent && l.id) { %>
+                      <form method="POST" action="<%= adminPrefix %>/maile/retry/<%= l.id %>">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button type="submit" class="btn btn-sm btn-neutral"><%= isAutoRetrying ? 'Ponów teraz' : 'Ponów' %></button>
+                      </form>
+                    <% } else { %>
+                      <span class="text-xs text-gray-400">—</span>
                     <% } %>
                   </td>
                 </tr>
@@ -299,6 +342,8 @@
         <iframe
           id="previewFrame"
           title="Podgląd maila"
+          sandbox=""
+          referrerpolicy="no-referrer"
           class="flex-1 w-full"
           style="min-height: 70vh; background: #f3f4f6"
         ></iframe>
@@ -463,7 +508,9 @@
           if (!d.ok) throw new Error(d.error || "Błąd podglądu");
           $("previewSubject").textContent = d.subject || "(bez tematu)";
           $("previewSample").textContent = d.sampleName || "Anna";
-          $("previewFrame").srcdoc = d.html;
+          const frame = $("previewFrame");
+          frame.setAttribute("sandbox", "");
+          frame.srcdoc = d.html;
           $("previewModal").classList.remove("hidden");
           document.body.style.overflow = "hidden";
         } catch (e) {
@@ -476,6 +523,7 @@
 
       function closePreview() {
         $("previewModal").classList.add("hidden");
+        $("previewFrame").srcdoc = "";
         document.body.style.overflow = "";
       }
       document.addEventListener("keydown", (e) => {

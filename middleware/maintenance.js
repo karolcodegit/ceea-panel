@@ -3,6 +3,7 @@
 // Przepuszcza: zasoby statyczne, API auth (logowanie admina) oraz zalogowanych adminów.
 const { getFlags } = require("../services/flags");
 const adminSessions = require("../services/adminSessions");
+const { getActiveAdmin } = require("./auth");
 
 module.exports = async function maintenanceGate(req, res, next) {
   try {
@@ -19,7 +20,7 @@ module.exports = async function maintenanceGate(req, res, next) {
     // zalogowany admin może wejść (sesja admina w bazie — działa też po restarcie)
     const token = req.cookies?.adminToken;
     const session = token && (await adminSessions.getSession(token));
-    if (session) return next();
+    if (session && getActiveAdmin(req.app, session.email)) return next();
 
     res.status(503).render("maintenance", {
       title: "Przerwa techniczna",

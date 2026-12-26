@@ -4,11 +4,28 @@ const supabase = require("../config/supabase");
 const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
 const {
   listTemplates,
+  getTemplate,
   getTemplateDefaults,
   renderTemplate,
   fetchCourseForTemplates,
 } = require("../services/email");
 const { EMAIL_DAILY_LIMIT } = require("../services/mailUsage");
+const EmailQueue = require("../services/emailQueue");
+
+function formatRetryTime(iso) {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("pl-PL", {
+      timeZone: "Europe/Warsaw",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 // Adres testowy — "TEST" w selectach wysyła tylko tutaj
 const TEST_EMAIL = "karol.znojkiewicz@outlook.com";
@@ -41,9 +58,10 @@ async function fetchCourses() {
 function parseValues(body) {
   const v = body.values ?? body.valuesJson;
   if (!v) return {};
-  if (typeof v === "object") return v;
+  if (typeof v === "object") return Array.isArray(v) ? {} : v;
   try {
-    return JSON.parse(v);
+    const parsed = JSON.parse(v);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -67,31 +85,36 @@ router.get("/maile", adminOnly, requireAdmin, async (req, res) => {
     const courses = await fetchCourses();
     const queue = req.app.get("emailQueue");
 
-    let stats = { pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT };
+    let stats = { pending: 0, sentToday: 0, failed: 0, retrying: 0, permanentlyFailed: 0, limit: EMAIL_DAILY_LIMIT, cooldownUntil: null, cooldownReason: null };
     if (queue && typeof queue.getStats === "function") {
       stats = await queue.getStats();
     }
 
-    const { data: logs } = await supabase
-      .from("email_logs")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(20);
+    const activity =
+      queue && typeof queue.getRecentActivity === "function"
+        ? await queue.getRecentActivity({ sentLimit: 10 })
+        : await EmailQueue.getRecentActivity(supabase, { sentLimit: 10 });
 
     render({
       courses,
       stats,
-      logs: logs || [],
+      logs: activity.items,
+      activity,
       sent: req.query.sent || null,
+      retried: req.query.retried || null,
+      info: req.query.info || null,
       error: req.query.error || null,
     });
   } catch (err) {
     console.error("[GET /maile] Błąd:", err);
     render({
       courses: [],
-      stats: { pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT },
+      stats: { pending: 0, sentToday: 0, failed: 0, retrying: 0, permanentlyFailed: 0, limit: EMAIL_DAILY_LIMIT, cooldownUntil: null, cooldownReason: null },
       logs: [],
+      activity: { items: [], errorItems: [], sentItems: [], errorCount: 0, sentCount: 0, sentLimit: 10 },
       sent: null,
+      retried: null,
+      info: null,
       error: err.message,
     });
   }
@@ -101,7 +124,7 @@ router.get("/maile", adminOnly, requireAdmin, async (req, res) => {
 router.post("/maile/template-data", adminOnly, requireAdmin, async (req, res) => {
   try {
     const { templateKey, courseId } = req.body;
-    const defaults = await getTemplateDefaults(templateKey, courseId);
+    const defaults = await getTemplateDefaults(templateKey, courseId, { allowTransactional: false });
     res.json({ ok: true, ...defaults });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -121,6 +144,7 @@ router.post("/maile/preview", adminOnly, requireAdmin, async (req, res) => {
       values,
       course,
       recipient: PREVIEW_RECIPIENT,
+      allowTransactional: false,
     });
 
     res.json({
@@ -140,6 +164,7 @@ router.post("/maile/preview", adminOnly, requireAdmin, async (req, res) => {
 router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
   try {
     const { courseId, templateKey, subject, preheader } = req.body;
+    const tpl = getTemplate(templateKey, { allowTransactional: false });
     const values = parseValues(req.body);
     const queue = req.app.get("emailQueue");
 
@@ -151,12 +176,13 @@ router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
 
     // TEST: wyślij tylko na testowy mail
     if (courseId === "test") {
-      const rendered = renderTemplate(templateKey, {
+      const rendered = renderTemplate(tpl.key, {
         subject,
         preheader,
         values,
         course,
         recipient: TEST_RECIPIENT,
+        allowTransactional: false,
       });
       await queue.enqueue({
         recipientEmail: TEST_EMAIL,
@@ -165,7 +191,7 @@ router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
         html: rendered.html,
         text: rendered.text,
         courseId: null,
-        templateKey,
+        templateKey: tpl.key,
       });
       return res.redirect(`${ADMIN_PREFIX}/maile?sent=1`);
     }
@@ -196,7 +222,7 @@ router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
       const user = enrollment.users;
       if (!user || !user.email) continue;
 
-      const rendered = renderTemplate(templateKey, {
+      const rendered = renderTemplate(tpl.key, {
         subject,
         preheader,
         values,
@@ -206,6 +232,7 @@ router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
           lastName: user.surname || "",
           email: user.email,
         },
+        allowTransactional: false,
       });
 
       const courseIdNum = parseInt(courseId, 10);
@@ -217,7 +244,7 @@ router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
         text: rendered.text,
         courseId:
           courseId === "all" || Number.isNaN(courseIdNum) ? null : courseIdNum,
-        templateKey,
+        templateKey: tpl.key,
       });
       enqueued++;
     }
@@ -231,12 +258,66 @@ router.post("/maile", adminOnly, requireAdmin, superOnly, async (req, res) => {
   }
 });
 
+// ── API: Ponów wszystkie niewysłane z błędem (super admin) ──
+router.post("/maile/retry-all", adminOnly, requireAdmin, superOnly, async (req, res) => {
+  try {
+    const queue = req.app.get("emailQueue");
+    if (!queue) throw new Error("Kolejka mailowa nie jest zainicjalizowana");
+    const result = await queue.retryAllFailed();
+    if (!result.count) {
+      return res.redirect(
+        `${ADMIN_PREFIX}/maile?info=${encodeURIComponent("Brak niewysłanych wiadomości z błędem do ponowienia.")}`
+      );
+    }
+    if (result.waitingForLimit) {
+      return res.redirect(
+        `${ADMIN_PREFIX}/maile?info=${encodeURIComponent(
+          `Zaplanowano ponowną wysyłkę (${result.count}) po zwolnieniu limitu Polpo (ok. ${formatRetryTime(result.scheduledAt)}).`
+        )}`
+      );
+    }
+    return res.redirect(
+      `${ADMIN_PREFIX}/maile?retried=${encodeURIComponent(`Dodano do kolejki ponownej wysyłki: ${result.count}`)}`
+    );
+  } catch (err) {
+    console.error("[POST /maile/retry-all] Błąd:", err);
+    return res.redirect(`${ADMIN_PREFIX}/maile?error=${encodeURIComponent(err.message)}`);
+  }
+});
+
+// ── API: Ponów pojedynczą niewysłaną wiadomość (super admin) ──
+router.post("/maile/retry/:id", adminOnly, requireAdmin, superOnly, async (req, res) => {
+  try {
+    const queue = req.app.get("emailQueue");
+    if (!queue) throw new Error("Kolejka mailowa nie jest zainicjalizowana");
+    const result = await queue.retryMessage(req.params.id);
+    if (!result.ok) {
+      return res.redirect(
+        `${ADMIN_PREFIX}/maile?error=${encodeURIComponent(result.error || "Nie udało się ponowić wiadomości.")}`
+      );
+    }
+    if (result.waitingForLimit) {
+      return res.redirect(
+        `${ADMIN_PREFIX}/maile?info=${encodeURIComponent(
+          `Zaplanowano ponowną wysyłkę po zwolnieniu limitu Polpo (ok. ${formatRetryTime(result.scheduledAt)}).`
+        )}`
+      );
+    }
+    return res.redirect(
+      `${ADMIN_PREFIX}/maile?retried=${encodeURIComponent("Wiadomość została dodana do ponownej wysyłki.")}`
+    );
+  } catch (err) {
+    console.error("[POST /maile/retry/:id] Błąd:", err);
+    return res.redirect(`${ADMIN_PREFIX}/maile?error=${encodeURIComponent(err.message)}`);
+  }
+});
+
 // ── API: Status kolejki (dla AJAX) ──
 router.get("/maile/stats", adminOnly, requireAdmin, async (req, res) => {
   try {
     const queue = req.app.get("emailQueue");
     if (!queue)
-      return res.json({ pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT });
+      return res.json({ pending: 0, sentToday: 0, failed: 0, retrying: 0, permanentlyFailed: 0, limit: EMAIL_DAILY_LIMIT, cooldownUntil: null, cooldownReason: null });
     res.json(await queue.getStats());
   } catch (err) {
     res.status(500).json({ error: err.message });

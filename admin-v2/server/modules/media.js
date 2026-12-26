@@ -86,7 +86,7 @@ module.exports = function registerMediaRoutes(router, { renderStage }) {
     }
   });
 
-  router.get("/api/media/sign", async (req, res) => {
+  router.get("/api/media/sign", superOnly, async (req, res) => {
     try {
       const username = process.env.CLOUDINARY_ML_USER;
       if (!CLOUD || !API_KEY || !API_SECRET || !username) {

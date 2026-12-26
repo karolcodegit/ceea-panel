@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const supabase = require("../config/supabase");
-const { ADMIN_PREFIX, requireAdmin, adminOnly } = require("../middleware/auth");
+const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly, getActiveAdmin } = require("../middleware/auth");
 const adminModules = require("../config/admin-modules");
 const adminIcon = require("../config/admin-icons");
 const secrets = require("../services/secrets");
@@ -24,7 +24,7 @@ router.use(async (req, res, next) => {
   const token = req.cookies?.adminToken;
   const session = token && (await adminSessions.getSession(token));
   if (session) {
-    res.locals.adminUser = req.app.locals.admins.get(session.email);
+    res.locals.adminUser = getActiveAdmin(req.app, session.email);
   } else {
     res.locals.adminUser = null;
   }
@@ -41,8 +41,13 @@ router.use((err, req, res, next) => {
 // Nowy pulpit V2; niezalogowany użytkownik zobaczy formularz logowania.
 router.get("/", adminOnly, async (req, res) => {
   const token = req.cookies?.adminToken;
-  const logged = !!(token && (await adminSessions.getSession(token)));
+  const session = token && (await adminSessions.getSession(token));
+  const logged = !!(session && getActiveAdmin(req.app, session.email));
   if (!logged) {
+    if (session) {
+      await adminSessions.deleteSession(token).catch(() => {});
+      res.clearCookie("adminToken", { path: "/" });
+    }
     return res.render("admin-login", {
       error: null,
       year: new Date().getFullYear(),
@@ -181,7 +186,7 @@ router.get("/ustawienia", adminOnly, requireAdmin, async (req, res) => {
   });
 });
 
-router.get("/ustawienia/eksport", adminOnly, requireAdmin, async (req, res) => {
+router.get("/ustawienia/eksport", adminOnly, requireAdmin, superOnly, async (req, res) => {
   try {
     const [{ data: users }, { data: enrollments }, { data: materials }] =
       await Promise.all([
@@ -269,15 +274,6 @@ router.post("/profil", adminOnly, async (req, res) => {
 });
 
 // KLUCZE API — rejestr w Ustawieniach (tylko super admin)
-
-function superOnly(req, res, next) {
-  if (res.locals.adminUser?.isSuper) return next();
-  return res.redirect(
-    ADMIN_PREFIX +
-      "/ustawienia?error=" +
-      encodeURIComponent("Sekcja Klucze dostępna tylko dla super admina.")
-  );
-}
 
 // Lista kluczy (do GET /ustawienia)
 async function listKeys() {
@@ -536,6 +532,8 @@ router.use("/", require("./media")); // Galeria z Cloudinary
 router.use("/", require("./serwis").router); //Tryb serwisowy
 router.use("/", require("./pomoc")); //Pytania i odpowiedzi - pomoc
 router.use("/", require("./kontakt")); // Pomoc — kontakt do twórcy panelu
+router.use('/agent', require('./agent'));
+
 
 
 module.exports = router;

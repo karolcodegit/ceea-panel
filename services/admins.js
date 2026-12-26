@@ -9,6 +9,7 @@
 const speakeasy = require("speakeasy");
 const crypto = require("crypto");
 const supabase = require("../config/supabase");
+const adminSessions = require("./adminSessions");
 
 const SETUP_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // link konfiguracyjny ważny 24 h
 
@@ -109,31 +110,44 @@ const createAdmin = async ({ email, name }, app) => {
 };
 
 const removeAdmin = async (email, currentEmail, app) => {
-  if (email === currentEmail) throw new Error("Nie możesz usunąć własnego konta");
+  const targetEmail = String(email || "").trim().toLowerCase();
+  const actorEmail = String(currentEmail || "").trim().toLowerCase();
+  if (!targetEmail) throw new Error("Nieprawidłowy email");
+  if (targetEmail === actorEmail) throw new Error("Nie możesz usunąć własnego konta");
   const admins = await listAdmins();
   if (admins.length <= 1) throw new Error("Musi zostać przynajmniej jeden administrator");
 
-  const { error } = await supabase.from("admin_users").delete().eq("email", email);
+  const { error } = await supabase.from("admin_users").delete().eq("email", targetEmail);
   if (error) throw error;
-  app.locals.admins.delete(email);
+  app?.locals?.admins?.delete(targetEmail);
+  if (email && email !== targetEmail) app?.locals?.admins?.delete(email);
+
+  await adminSessions.deleteSessionsForEmail(targetEmail);
 };
 
 const reset2fa = async (email, app) => {
+  const targetEmail = String(email || "").trim().toLowerCase();
+  if (!targetEmail) throw new Error("Nieprawidłowy email");
+
   const secret = speakeasy.generateSecret({ length: 32 }).base32;
   const { error } = await supabase.from("admin_users")
     .update({ totp_secret: secret, qr_setup: false, backup_codes: [] })
-    .eq("email", email);
+    .eq("email", targetEmail);
   if (error) throw error;
 
-  const cached = app.locals.admins.get(email);
+  const cached =
+    app?.locals?.admins?.get(targetEmail) ||
+    (email ? app?.locals?.admins?.get(email) : null);
   if (cached) {
     cached.secret = secret;
     cached.qrSetup = false;
     cached.backupCodes = [];
   }
 
+  await adminSessions.deleteSessionsForEmail(targetEmail);
+
   // Reset 2FA = nowy link konfiguracyjny (stary QR i stary token przestają działać)
-  const setupToken = await issueSetupToken(email, app);
+  const setupToken = await issueSetupToken(targetEmail, app);
   return { setupToken };
 };
 
@@ -142,7 +156,9 @@ const reset2fa = async (email, app) => {
 const loadAdminsIntoMemory = async (app) => {
   const { data, error } = await supabase.from("admin_users").select("*");
   if (error) throw error;
-  app.locals.admins = new Map((data || []).map(r => [r.email, rowToAdmin(r)]));
+  app.locals.admins = new Map(
+    (data || []).map((r) => [String(r.email || "").trim().toLowerCase(), rowToAdmin(r)])
+  );
   console.log(`✅ Załadowano ${app.locals.admins.size} administratorów z bazy`);
 };
 

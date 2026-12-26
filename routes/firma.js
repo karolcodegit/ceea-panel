@@ -1,14 +1,14 @@
 const express = require("express");
 const router = express.Router();
 const supabase = require("../config/supabase");
-const { ADMIN_PREFIX, requireAdmin, adminOnly } = require("../middleware/auth");
+const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
 
 // ═══════════════════════════════════════════════════════════════
 // ===== DANE FIRMY (pojedynczy rekord company_settings, id=1) =====
 // Widok: sekcja w /ustawienia (admin-ustawienia.ejs)
 // ═══════════════════════════════════════════════════════════════
 
-router.post("/ustawienia/firma", adminOnly, requireAdmin, async (req, res) => {
+router.post("/ustawienia/firma", adminOnly, requireAdmin, superOnly, async (req, res) => {
   try {
     const b = req.body;
     const clean = v => (v || "").toString().trim() || null;

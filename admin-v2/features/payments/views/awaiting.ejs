@@ -64,6 +64,11 @@
                       <input type="hidden" name="back" value="oczekujace" />
                       <button class="v2-button v2-button-primary" type="submit">Zaksięguj wpłatę</button>
                     </form>
+                    <form method="POST" action="<%= modulePrefix %><%= item.cancelAction %>" onsubmit="return confirm('Anulować płatność dla <%= item.name.replace(/'/g, '’') %>? Pozycja zniknie z listy oczekujących.')">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <input type="hidden" name="back" value="oczekujace" />
+                      <button class="v2-button" type="submit">Anuluj</button>
+                    </form>
                   <% } else { %>
                     <a class="v2-table-link" href="<%= modulePrefix %><%= item.href %>">Otwórz →</a>
                   <% } %>

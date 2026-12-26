@@ -1,8 +1,24 @@
 const supabase = require("../../../config/supabase");
 const { superOnly } = require("../../../middleware/auth");
-const { listTemplates, getTemplateDefaults, renderTemplate, fetchCourseForTemplates } = require("../../../services/email");
+const { listTemplates, getTemplate, getTemplateDefaults, renderTemplate, fetchCourseForTemplates } = require("../../../services/email");
 const { helpers: mailHelpers } = require("../../../routes/maile");
 const { getMailSendUsage, polpoLimits, EMAIL_DAILY_LIMIT } = require("../../../services/mailUsage");
+const EmailQueue = require("../../../services/emailQueue");
+
+function formatRetryTime(iso) {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("pl-PL", {
+      timeZone: "Europe/Warsaw",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 module.exports = function registerMailRoutes(router, { renderStage }) {
   const view = (name) => `features/mail/views/${name}`;
@@ -16,19 +32,26 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
       const queue = req.app.get("emailQueue");
       const queueStats = queue
         ? await queue.getStats()
-        : { pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT };
+        : { pending: 0, sentToday: 0, failed: 0, retrying: 0, permanentlyFailed: 0, limit: EMAIL_DAILY_LIMIT, cooldownUntil: null, cooldownReason: null };
       const usage = await getMailSendUsage({ supabase });
       const stats = {
         pending: queueStats.pending || 0,
         failed: queueStats.failed || 0,
+        retrying: queueStats.retrying || 0,
+        permanentlyFailed: queueStats.permanentlyFailed || 0,
         sentToday: usage.sentToday,
         limit: usage.limit,
         remaining: usage.remaining,
         usageSource: usage.source,
         usageSourceLabel: usage.sourceLabel,
         usageNote: usage.note,
+        cooldownUntil: queueStats.cooldownUntil || null,
+        cooldownReason: queueStats.cooldownReason || null,
       };
-      const { data: logs } = await supabase.from("email_logs").select("*").order("created_at", { ascending: false }).limit(20);
+      const activity =
+        queue && typeof queue.getRecentActivity === "function"
+          ? await queue.getRecentActivity({ sentLimit: 10 })
+          : await EmailQueue.getRecentActivity(supabase, { sentLimit: 10 });
       renderStage(req, res, {
         active: "maile",
         pageTitle: "Maile",
@@ -38,8 +61,11 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
           courses,
           stats,
           polpoLimits: usage.polpoLimits || polpoLimits(),
-          logs: logs || [],
+          logs: activity.items,
+          activity,
           sent: req.query.sent || null,
+          retried: req.query.retried || null,
+          info: req.query.info || null,
           error: req.query.error || null,
           modulePrefix: res.locals.v2ModulePrefix ?? "",
         },
@@ -52,7 +78,7 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
 
   router.post("/maile/template-data", async (req, res) => {
     try {
-      const defaults = await getTemplateDefaults(req.body.templateKey, req.body.courseId);
+      const defaults = await getTemplateDefaults(req.body.templateKey, req.body.courseId, { allowTransactional: false });
       res.json({ ok: true, ...defaults });
     } catch (error) {
       res.status(400).json({ ok: false, error: error.message });
@@ -69,6 +95,7 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
         values,
         course,
         recipient: mailHelpers.PREVIEW_RECIPIENT,
+        allowTransactional: false,
       });
       res.json({
         ok: true,
@@ -86,13 +113,21 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
   router.post("/maile", superOnly, async (req, res) => {
     try {
       const { courseId, templateKey, subject, preheader } = req.body;
+      const tpl = getTemplate(templateKey, { allowTransactional: false });
       const values = mailHelpers.parseValues(req.body);
       const queue = req.app.get("emailQueue");
       if (!queue) throw new Error("Kolejka mailowa nie jest zainicjalizowana");
       const course = await fetchCourseForTemplates(courseId);
 
       if (courseId === "test") {
-        const rendered = renderTemplate(templateKey, { subject, preheader, values, course, recipient: mailHelpers.TEST_RECIPIENT });
+        const rendered = renderTemplate(tpl.key, {
+          subject,
+          preheader,
+          values,
+          course,
+          recipient: mailHelpers.TEST_RECIPIENT,
+          allowTransactional: false,
+        });
         await queue.enqueue({
           recipientEmail: mailHelpers.TEST_EMAIL,
           recipientName: `${mailHelpers.TEST_RECIPIENT.firstName} ${mailHelpers.TEST_RECIPIENT.lastName}`,
@@ -100,7 +135,7 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
           html: rendered.html,
           text: rendered.text,
           courseId: null,
-          templateKey,
+          templateKey: tpl.key,
         });
         return redirect(res, "sent", "1");
       }
@@ -115,12 +150,13 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
       for (const enrollment of enrollments) {
         const user = enrollment.users;
         if (!user?.email) continue;
-        const rendered = renderTemplate(templateKey, {
+        const rendered = renderTemplate(tpl.key, {
           subject,
           preheader,
           values,
           course,
           recipient: { firstName: user.name || "", lastName: user.surname || "", email: user.email },
+          allowTransactional: false,
         });
         const courseIdNum = parseInt(courseId, 10);
         await queue.enqueue({
@@ -130,7 +166,7 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
           html: rendered.html,
           text: rendered.text,
           courseId: courseId === "all" || Number.isNaN(courseIdNum) ? null : courseIdNum,
-          templateKey,
+          templateKey: tpl.key,
         });
         enqueued++;
       }
@@ -141,19 +177,67 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
     }
   });
 
+  router.post("/maile/retry-all", superOnly, async (req, res) => {
+    try {
+      const queue = req.app.get("emailQueue");
+      if (!queue) throw new Error("Kolejka mailowa nie jest zainicjalizowana");
+      const result = await queue.retryAllFailed();
+      if (!result.count) {
+        return redirect(res, "info", "Brak niewysłanych wiadomości z błędem do ponowienia.");
+      }
+      if (result.waitingForLimit) {
+        return redirect(
+          res,
+          "info",
+          `Zaplanowano ponowną wysyłkę (${result.count}) po zwolnieniu limitu Polpo (ok. ${formatRetryTime(result.scheduledAt)}).`
+        );
+      }
+      return redirect(res, "retried", `Dodano do kolejki ponownej wysyłki: ${result.count}`);
+    } catch (error) {
+      console.error("[v2/maile/retry-all]", error);
+      return redirect(res, "error", error.message);
+    }
+  });
+
+  router.post("/maile/retry/:id", superOnly, async (req, res) => {
+    try {
+      const queue = req.app.get("emailQueue");
+      if (!queue) throw new Error("Kolejka mailowa nie jest zainicjalizowana");
+      const result = await queue.retryMessage(req.params.id);
+      if (!result.ok) {
+        return redirect(res, "error", result.error || "Nie udało się ponowić wiadomości.");
+      }
+      if (result.waitingForLimit) {
+        return redirect(
+          res,
+          "info",
+          `Zaplanowano ponowną wysyłkę po zwolnieniu limitu Polpo (ok. ${formatRetryTime(result.scheduledAt)}).`
+        );
+      }
+      return redirect(res, "retried", "Wiadomość została dodana do ponownej wysyłki.");
+    } catch (error) {
+      console.error("[v2/maile/retry]", error);
+      return redirect(res, "error", error.message);
+    }
+  });
+
   router.get("/maile/stats", async (req, res) => {
     try {
       const queue = req.app.get("emailQueue");
       const queueStats = queue
         ? await queue.getStats()
-        : { pending: 0, sentToday: 0, failed: 0, limit: EMAIL_DAILY_LIMIT };
+        : { pending: 0, sentToday: 0, failed: 0, retrying: 0, permanentlyFailed: 0, limit: EMAIL_DAILY_LIMIT, cooldownUntil: null, cooldownReason: null };
       const usage = await getMailSendUsage({ supabase });
       res.json({
         pending: queueStats.pending || 0,
         failed: queueStats.failed || 0,
+        retrying: queueStats.retrying || 0,
+        permanentlyFailed: queueStats.permanentlyFailed || 0,
         sentToday: usage.sentToday,
         limit: usage.limit,
         remaining: usage.remaining,
+        cooldownUntil: queueStats.cooldownUntil || null,
+        cooldownReason: queueStats.cooldownReason || null,
         usageSourceLabel: usage.sourceLabel,
         polpoLimits: usage.polpoLimits || polpoLimits(),
       });

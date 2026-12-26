@@ -59,7 +59,16 @@
               <td><span class="v2-status"><%= item.invoiceStatusLabel %></span></td>
               <td>
                 <div class="v2-sponsor-actions">
-                  <button type="button" class="v2-button v2-button-primary" onclick='openInvoiceModal(<%- JSON.stringify(item) %>)'>Generuj</button>
+                  <button
+                    type="button"
+                    class="v2-button v2-button-primary"
+                    data-open-invoice-modal
+                    data-payment-id="<%= item.id %>"
+                    data-action="<%= modulePrefix %><%= item.createAction || ('/faktury/' + encodeURIComponent(item.id) + '/faktura') %>"
+                    data-buyer-name="<%= item.buyerName || '' %>"
+                    data-nip="<%= item.nip || '' %>"
+                    data-address="<%= item.address || '' %>"
+                  >Generuj</button>
                   <a class="v2-table-link" href="<%= modulePrefix %><%= item.href %>">Otwórz →</a>
                 </div>
               </td>
@@ -72,9 +81,9 @@
 </section>
 
 <div id="invoiceModal" class="v2-preview-modal hidden">
-  <div class="v2-preview-backdrop" onclick="closeInvoiceModal()"></div>
+  <div class="v2-preview-backdrop" data-close-invoice-modal></div>
   <div class="v2-preview-dialog v2-sponsor-dialog">
-    <div class="v2-preview-head"><strong>Dane do faktury</strong><button type="button" class="v2-button" onclick="closeInvoiceModal()">✕</button></div>
+    <div class="v2-preview-head"><strong>Dane do faktury</strong><button type="button" class="v2-button" data-close-invoice-modal aria-label="Zamknij">✕</button></div>
     <form method="POST" action="" class="v2-detail-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
       <input type="hidden" name="back" value="pending" />
@@ -86,13 +95,4 @@
   </div>
 </div>
 
-<script>
-  function openInvoiceModal(item) {
-    document.getElementById('mName').value = item.buyerName || '';
-    document.getElementById('mNip').value = item.nip || '';
-    document.getElementById('mAddress').value = item.address || '';
-    document.querySelector('#invoiceModal form').action = '<%= modulePrefix %>' + (item.createAction || ('/faktury/' + item.id + '/faktura'));
-    document.getElementById('invoiceModal').classList.remove('hidden');
-  }
-  function closeInvoiceModal() { document.getElementById('invoiceModal').classList.add('hidden'); }
-</script>
+<script src="/v2/assets/shared/scripts/invoice-modal.js" defer></script>

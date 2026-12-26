@@ -15,11 +15,13 @@ const hashToken = (token) =>
 
 // Tworzy sesję admina i zwraca SUROWY token (trafia tylko do ciasteczka).
 async function createSession(email, ttlMs = ADMIN_SESSION_TTL) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail) return null;
   const token = crypto.randomBytes(32).toString("hex");
   const expires_at = new Date(Date.now() + ttlMs).toISOString();
   const { error } = await supabase
     .from("admin_sessions")
-    .insert({ token_hash: hashToken(token), email, expires_at });
+    .insert({ token_hash: hashToken(token), email: cleanEmail, expires_at });
   if (error) {
     console.error("adminSessions.create:", error.message);
     return null;
@@ -64,11 +66,16 @@ async function deleteSession(token) {
 
 // Usuwa WSZYSTKIE sesje danego admina (np. przy zmianie/resetach uprawnień).
 async function deleteSessionsForEmail(email) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail) return;
   const { error } = await supabase
     .from("admin_sessions")
     .delete()
-    .eq("email", email);
-  if (error) console.error("adminSessions.deleteForEmail:", error.message);
+    .eq("email", cleanEmail);
+  if (error) {
+    console.error("adminSessions.deleteForEmail:", error.message);
+    throw error;
+  }
 }
 
 // Porządki: usuwa wygasłe wiersze (wywoływane cyklicznie z server.js)

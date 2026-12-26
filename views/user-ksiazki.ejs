@@ -104,6 +104,15 @@
             </ol>
             <% } %>
 
+            <% if (order.canCancel) { %>
+              <form method="POST" action="/ksiazki/<%= order.id %>/anuluj" onsubmit="return confirm('Anulować to zamówienie książek? Tej operacji nie można cofnąć w panelu.')">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <button type="submit" class="inline-flex items-center px-3.5 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700">
+                  Anuluj zamówienie
+                </button>
+              </form>
+            <% } %>
+
             <%# ── Pasek płatności (zamówienie czeka + link tpay) ── %>
             <% if (order.status === 'awaiting_transfer' && order.resumeUrl) { %>
               <div class="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2">

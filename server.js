@@ -21,6 +21,7 @@ const EmailQueue = require("./services/emailQueue");
 const maintenanceGate = require("./middleware/maintenance");
 const { siteCors } = require("./middleware/siteCors");
 const { flagsEndpoint } = require("./routes/serwis");
+const { createAdminV2AssetsRouter } = require("./admin-v2/server/assets");
 
 // H4 / C1: fail-fast outside development when security-critical env is missing.
 (function assertSecurityEnv() {
@@ -156,16 +157,38 @@ app.locals.parcelSizeLabelMap = parcelSizeLabels.parcelSizeLabelMap();
 const emailQueue = new EmailQueue(supabase);
 app.set("emailQueue", emailQueue);
 
+// ===== CORS dla publicznego czatu AI (widget ceea-chat.js z ceea.org.pl) =====
+// Tylko wąska lista originów; preflight (OPTIONS) odpowiadamy tutaj, przed
+// routerami panelu — inaczej łapałby je ich notFoundHandler.
+const CHAT_ORIGINS = new Set([
+  "https://ceea.org.pl",
+  "https://www.ceea.org.pl",
+  "http://localhost:8000",
+  "http://localhost:9000",
+]);
+app.use(`${ADMIN_PREFIX}/agent`, (req, res, next) => {
+  const origin = req.get("origin");
+  if (origin && CHAT_ORIGINS.has(origin)) {
+    res.set("Access-Control-Allow-Origin", origin);
+    res.set("Vary", "Origin");
+    res.set("Access-Control-Allow-Headers", "Content-Type");
+    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  }
+  if (req.method === "OPTIONS") return res.status(204).end();
+  next();
+});
+
 // ===== ROUTERY =====
 app.use("/api/auth", authRoutes);
 // Admin-v2 under ADMIN_PREFIX (before legacy), so root stays the user panel.
-app.use("/v2/assets", express.static(path.join(__dirname, "admin-v2")));
+app.use("/v2/assets", createAdminV2AssetsRouter());
 app.use("/v2", (req, res) => {
   const target = req.path === "/" ? `${ADMIN_PREFIX}/pulpit` : `${ADMIN_PREFIX}${req.url}`;
   res.redirect(target);
 });
 app.use(ADMIN_PREFIX, require("./routes/admin-v2"));
 app.use(ADMIN_PREFIX, adminRoutes);
+app.use(ADMIN_PREFIX, require("./admin-v2/server/router").notFoundHandler);
 // Internal: Cloud Run / silent Tpay → auto InPost shipment (x-admin-key)
 const platnosciRoutes = require("./routes/platnosci");
 app.post(

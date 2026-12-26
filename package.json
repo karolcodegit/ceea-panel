@@ -1,6 +1,6 @@
 {
   "name": "ceea-panel",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "Panel uczestnika CEEA",
   "main": "server.js",
   "scripts": {
@@ -29,6 +29,7 @@
     "markdown-it": "^15.0.3",
     "nodemailer": "^10.6.0",
     "numeral": "^2.0.6",
+    "openai": "^6.49.0",
     "puppeteer": "^25.18.1",
     "qrcode": "^1.5.4",
     "speakeasy": "^2.0.0",

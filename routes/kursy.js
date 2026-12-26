@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const supabase = require("../config/supabase");
-const { ADMIN_PREFIX, requireAdmin, adminOnly } = require("../middleware/auth");
+const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
 const { grantAccess } = require("../services/access");
 
 // ═══════════════════════════════════════════════════════════════
@@ -244,7 +244,7 @@ router.post("/kursy/zapis", adminOnly, requireAdmin, async (req, res) => {
 });
 
 // ── USUŃ ──
-router.post("/kursy/:id/usun", adminOnly, requireAdmin, async (req, res) => {
+router.post("/kursy/:id/usun", adminOnly, requireAdmin, superOnly, async (req, res) => {
   try {
     const { error } = await supabase
       .from("courses")

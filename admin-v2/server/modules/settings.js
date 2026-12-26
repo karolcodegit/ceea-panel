@@ -32,7 +32,7 @@ module.exports = function registerSettingsRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/ustawienia/firma", async (req, res) => {
+  router.post("/ustawienia/firma", superOnly, async (req, res) => {
     try {
       await settings.saveCompany(supabase, req.body);
       return redirect(res, "success", "Zapisano dane firmy");
@@ -68,7 +68,7 @@ module.exports = function registerSettingsRoutes(router, { renderStage }) {
     }
   });
 
-  router.get("/ustawienia/eksport", async (req, res) => {
+  router.get("/ustawienia/eksport", superOnly, async (req, res) => {
     try {
       const backup = await settings.getBackup(supabase);
       const stamp = new Date().toISOString().slice(0, 10);

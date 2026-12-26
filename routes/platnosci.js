@@ -18,8 +18,28 @@ const PANEL_URL = process.env.PANEL_URL || "https://panel.ceea.org.pl";
 
 const {
   generateInvoiceNumber,
+  insertInvoiceWithNumber,
   generateInvoicePDF,
 } = require("../services/payments");
+
+async function insertInvoiceRecord(client, buildRow) {
+  if (typeof insertInvoiceWithNumber === "function") {
+    return insertInvoiceWithNumber(client, buildRow);
+  }
+  const number = await generateInvoiceNumber(client);
+  const { data: inv, error } = await client
+    .from("invoices")
+    .insert(buildRow(number))
+    .select()
+    .single();
+  if (error) throw error;
+  return inv;
+}
+
+const SHIPMENT_CREATING_STATUS = "creating";
+const SHIPMENT_LOCK_TTL_MS = 2 * 60 * 1000;
+// In-process per-order lock shared across autoCreateShipment and manual shipment creation
+const inFlightShipmentLocks = new Map();
 
 
 // ═══════════════════════════════════════════════════════════════
@@ -59,7 +79,7 @@ function shipmentIdOf(order) {
 // UWAGA: inpost.js zwraca camelCase → shipment.trackingNumber (nie tracking_number!).
 // Utworzenie przesyłki NIE zmienia statusu zamówienia — zostaje „Opłacone"
 // do czasu kliknięcia osobnej akcji „Wysłane" (kontrola stanu magazynowego).
-async function saveShipmentToOrder(orderId, shipment, size) {
+async function saveShipmentToOrder(orderId, shipment, size, client = supabase) {
   const parcelSize = shipment.size || size;
   const patch = {
     inpost_shipment_id: shipment.id,
@@ -71,17 +91,26 @@ async function saveShipmentToOrder(orderId, shipment, size) {
     inpost_status_at: new Date().toISOString(),
   };
   if (parcelSize) patch.parcel_size = parcelSize;
-  await supabase.from("book_orders").update(patch).eq("id", orderId);
+  const { error } = await client.from("book_orders").update(patch).eq("id", orderId);
+  if (error) {
+    console.error(
+      `[saveShipmentToOrder] Błąd zapisu przesyłki ${shipment.id} dla zamówienia ${orderId}:`,
+      error.message
+    );
+    throw new Error(
+      `Przesyłka InPost (ID ${shipment.id}) została utworzona, ale nie udało się zapisać jej w bazie: ${error.message}`
+    );
+  }
   try {
-    await notifyShipmentCreated(supabase, orderId, shipment);
-  } catch (error) {
-    console.error("[saveShipmentToOrder] powiadomienie:", error.message);
+    await notifyShipmentCreated(client, orderId, shipment);
+  } catch (notifyErr) {
+    console.error("[saveShipmentToOrder] powiadomienie:", notifyErr.message);
   }
 }
 
 // Wyczyszczenie danych przesyłki po jej anulowaniu.
-async function clearShipmentFromOrder(orderId) {
-  await supabase
+async function clearShipmentFromOrder(orderId, client = supabase) {
+  const { error } = await client
     .from("book_orders")
     .update({
       inpost_shipment_id: null,
@@ -92,70 +121,253 @@ async function clearShipmentFromOrder(orderId) {
       shipped_at: null,
     })
     .eq("id", orderId);
+  if (error) {
+    console.error(
+      `[clearShipmentFromOrder] Błąd czyszczenia przesyłki dla zamówienia ${orderId}:`,
+      error.message
+    );
+    throw new Error("Błąd czyszczenia danych przesyłki w bazie: " + error.message);
+  }
+}
+
+async function claimShipmentLockInDb(client, orderId, nowMs) {
+  const claimAtIso = new Date(nowMs).toISOString();
+  const staleBeforeIso = new Date(nowMs - SHIPMENT_LOCK_TTL_MS).toISOString();
+  const { data: claimed, error } = await client
+    .from("book_orders")
+    .update({
+      inpost_status: SHIPMENT_CREATING_STATUS,
+      inpost_status_at: claimAtIso,
+    })
+    .eq("id", orderId)
+    .is("inpost_shipment_id", null)
+    .is("tracking_number", null)
+    .or(
+      `inpost_status.is.null,inpost_status.neq.${SHIPMENT_CREATING_STATUS},inpost_status_at.is.null,inpost_status_at.lt.${staleBeforeIso}`
+    )
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error(
+      `[claimShipmentLockInDb] Błąd blokady przesyłki dla zamówienia ${orderId}:`,
+      error.message
+    );
+    throw new Error("Błąd blokady tworzenia przesyłki w bazie: " + error.message);
+  }
+  return { claimed: Boolean(claimed), claimAtIso };
+}
+
+async function releaseShipmentLockInDb(client, orderId) {
+  const { error } = await client
+    .from("book_orders")
+    .update({
+      inpost_status: null,
+      inpost_status_at: null,
+    })
+    .eq("id", orderId)
+    .eq("inpost_status", SHIPMENT_CREATING_STATUS)
+    .is("inpost_shipment_id", null);
+
+  if (error) {
+    console.error(
+      `[releaseShipmentLockInDb] Nie udało się zwolnić blokady przesyłki dla zamówienia ${orderId}:`,
+      error.message
+    );
+  }
 }
 
 // Automatyczne utworzenie przesyłki po zaksięgowaniu wpłaty.
 // Paczkomat → inpost_locker_standard; kurier → inpost_courier_standard
 // (kurier może się nie udać przy błędnym adresie / braku usługi — wtedy wyjątek,
 //  płatność zostaje, przesyłkę tworzysz ręcznie ze szczegółów zamówienia).
-async function autoCreateShipment(order) {
-  // Idempotencja: świeży odczyt z DB (podwójne kliknięcie / alreadyPaid).
-  const { data: fresh } = await supabase
-    .from("book_orders")
-    .select("*")
-    .eq("id", order.id)
-    .single();
-  const current = fresh || order;
+async function autoCreateShipment(order, deps = {}) {
+  const db = deps.supabase || supabase;
+  const inpostApi = deps.inpost || inpost;
+  const now = deps.now || (() => Date.now());
+  const notifyCreated = deps.notifyShipmentCreated || notifyShipmentCreated;
+  const lockKey = String(order.id);
 
-  if (shipmentIdOf(current) || current.tracking_number) {
-    try {
-      await notifyShipmentCreated(supabase, current.id, {
-        id: shipmentIdOf(current),
-        trackingNumber: current.tracking_number,
-      });
-    } catch (error) {
-      console.error("[autoCreateShipment] powiadomienie:", error.message);
-    }
-    return { skipped: "exists" };
+  if (inFlightShipmentLocks.has(lockKey)) {
+    return { skipped: "in-progress" };
   }
-  if (!process.env.INPOST_API_TOKEN || !process.env.INPOST_ORG_ID)
-    return { skipped: "no-config" };
+  inFlightShipmentLocks.set(lockKey, true);
 
-  const kind = deliveryKindOf(current);
-  const size = autoParcelSize(current);
-
-  let shipment;
-  if (kind === "parcel_locker") {
-    shipment = await inpost.createLockerShipment(current, size);
-  } else if (kind === "courier") {
-    shipment = await inpost.createCourierShipment(current, size);
-  } else {
-    return { skipped: "other-delivery" };
-  }
-
-  // Zapisz od razu ID (nawet przed potwierdzeniem), żeby drugi klik nie tworzył duplikatu.
-  await saveShipmentToOrder(current.id, shipment, size);
-
-  // Dociągnij tracking / confirmed — etykieta PDF wymaga potwierdzonej przesyłki.
   try {
-    const ready = await inpost.waitUntilLabelReady(shipment.id);
-    if (
-      ready.trackingNumber !== shipment.trackingNumber ||
-      ready.status !== shipment.status
-    ) {
-      shipment = {
-        ...shipment,
-        status: ready.status || shipment.status,
-        trackingNumber: ready.trackingNumber || shipment.trackingNumber,
-      };
-      await saveShipmentToOrder(current.id, shipment, size);
+    // Idempotencja: świeży odczyt z DB (podwójne kliknięcie / alreadyPaid).
+    const { data: fresh, error: freshErr } = await db
+      .from("book_orders")
+      .select("*")
+      .eq("id", order.id)
+      .maybeSingle();
+    if (freshErr) {
+      console.error(`[autoCreateShipment] Błąd odczytu zamówienia ${order.id}:`, freshErr.message);
+      throw freshErr;
     }
-  } catch (e) {
-    // Przesyłka już jest — brak trackingu na razie; panel dociągnie później.
-    console.error("[autoCreateShipment] waitUntilLabelReady:", e.message);
-  }
+    const current = fresh || order;
 
-  return { shipment };
+    if (shipmentIdOf(current) || current.tracking_number) {
+      try {
+        await notifyCreated(db, current.id, {
+          id: shipmentIdOf(current),
+          trackingNumber: current.tracking_number,
+        });
+      } catch (error) {
+        console.error("[autoCreateShipment] powiadomienie:", error.message);
+      }
+      return { skipped: "exists" };
+    }
+    if (!deps.inpost && (!process.env.INPOST_API_TOKEN || !process.env.INPOST_ORG_ID)) {
+      return { skipped: "no-config" };
+    }
+
+    const kind = deliveryKindOf(current);
+    const size = autoParcelSize(current);
+    if (kind !== "parcel_locker" && kind !== "courier") {
+      return { skipped: "other-delivery" };
+    }
+
+    const { claimed } = await claimShipmentLockInDb(db, current.id, now());
+    if (!claimed) {
+      const { data: latest } = await db
+        .from("book_orders")
+        .select("id, inpost_shipment_id, tracking_number, inpost_status")
+        .eq("id", current.id)
+        .maybeSingle();
+      if (latest && (shipmentIdOf(latest) || latest.tracking_number)) {
+        return { skipped: "exists" };
+      }
+      return { skipped: "in-progress" };
+    }
+
+    let shipment = null;
+    try {
+      if (kind === "parcel_locker") {
+        shipment = await inpostApi.createLockerShipment(current, size);
+      } else {
+        shipment = await inpostApi.createCourierShipment(current, size);
+      }
+      if (!shipment || !shipment.id) {
+        throw new Error("InPost nie zwrócił identyfikatora utworzonej przesyłki.");
+      }
+    } catch (createErr) {
+      await releaseShipmentLockInDb(db, current.id);
+      throw createErr;
+    }
+
+    // Zapisz od razu ID (nawet przed potwierdzeniem), żeby drugi klik nie tworzył duplikatu.
+    await saveShipmentToOrder(current.id, shipment, size, db);
+
+    // Dociągnij tracking / confirmed — etykieta PDF wymaga potwierdzonej przesyłki.
+    try {
+      const ready = await inpostApi.waitUntilLabelReady(shipment.id);
+      if (
+        ready &&
+        (ready.trackingNumber !== shipment.trackingNumber ||
+          ready.status !== shipment.status)
+      ) {
+        shipment = {
+          ...shipment,
+          status: ready.status || shipment.status,
+          trackingNumber: ready.trackingNumber || shipment.trackingNumber,
+        };
+        await saveShipmentToOrder(current.id, shipment, size, db);
+      }
+    } catch (e) {
+      // Przesyłka już jest — brak trackingu na razie; panel dociągnie później.
+      console.error("[autoCreateShipment] waitUntilLabelReady:", e.message);
+    }
+
+    return { shipment };
+  } finally {
+    inFlightShipmentLocks.delete(lockKey);
+  }
+}
+
+async function createManualShipment(
+  client,
+  orderId,
+  { size, sendingMethod = "dispatch_order", inpostClient = inpost, now = () => Date.now() } = {}
+) {
+  const lockKey = String(orderId);
+  if (inFlightShipmentLocks.has(lockKey)) {
+    throw new Error("Tworzenie przesyłki InPost dla tego zamówienia jest już w toku — odśwież stronę za chwilę.");
+  }
+  inFlightShipmentLocks.set(lockKey, true);
+
+  try {
+    const { data: order, error } = await client
+      .from("book_orders")
+      .select("*")
+      .eq("id", orderId)
+      .single();
+    if (error || !order) throw new Error("Nie znaleziono zamówienia");
+    if (shipmentIdOf(order) || order.tracking_number) {
+      throw new Error(
+        "Przesyłka już utworzona" + (order.tracking_number ? ` (numer: ${order.tracking_number})` : "")
+      );
+    }
+    if (order.status !== "paid") {
+      throw new Error("Zamówienie nie jest opłacone — najpierw oznacz płatność.");
+    }
+
+    const parcelSize = size || autoParcelSize(order);
+    const kind = deliveryKindOf(order);
+    if (kind !== "courier" && kind !== "parcel_locker") {
+      throw new Error(
+        `Nieznana metoda dostawy „${order.delivery_method}” — utwórz przesyłkę bezpośrednio w Managerze InPost.`
+      );
+    }
+
+    const { claimed } = await claimShipmentLockInDb(client, order.id, now());
+    if (!claimed) {
+      const { data: latest } = await client
+        .from("book_orders")
+        .select("id, inpost_shipment_id, tracking_number")
+        .eq("id", order.id)
+        .maybeSingle();
+      if (latest && (shipmentIdOf(latest) || latest.tracking_number)) {
+        throw new Error(
+          "Przesyłka już utworzona" + (latest.tracking_number ? ` (numer: ${latest.tracking_number})` : "")
+        );
+      }
+      throw new Error("Tworzenie przesyłki InPost dla tego zamówienia jest już w toku — odśwież stronę za chwilę.");
+    }
+
+    let shipment = null;
+    try {
+      if (kind === "courier") {
+        shipment = await inpostClient.createCourierShipment(order, parcelSize, sendingMethod);
+      } else {
+        shipment = await inpostClient.createLockerShipment(order, parcelSize);
+      }
+      if (!shipment || !shipment.id) {
+        throw new Error("InPost nie zwrócił identyfikatora utworzonej przesyłki.");
+      }
+    } catch (createErr) {
+      await releaseShipmentLockInDb(client, order.id);
+      throw createErr;
+    }
+
+    await saveShipmentToOrder(order.id, shipment, parcelSize, client);
+    try {
+      const ready = await inpostClient.waitUntilLabelReady(shipment.id);
+      if (ready && (ready.trackingNumber || ready.status)) {
+        shipment = {
+          ...shipment,
+          status: ready.status || shipment.status,
+          trackingNumber: ready.trackingNumber || shipment.trackingNumber,
+        };
+        await saveShipmentToOrder(order.id, shipment, parcelSize, client);
+      }
+    } catch (e) {
+      console.error("[createManualShipment] waitUntilLabelReady:", e.message);
+    }
+
+    return { order, shipment };
+  } finally {
+    inFlightShipmentLocks.delete(lockKey);
+  }
 }
 
 // Wysyłka maila systemowego — błąd maila NIGDY nie przerywa operacji
@@ -187,10 +399,11 @@ async function notifyLabelReady(order, shipment) {
 
 // Wspólna ścieżka: autoCreateShipment + waitUntilLabelReady + mail do Natalii.
 // Używana przez „Zapłacono” i przez POST /api/internal/book-orders/ensure-shipment (Tpay / Cloud Run).
-async function ensureShipmentAfterPaid(order) {
-  const auto = await autoCreateShipment(order);
+async function ensureShipmentAfterPaid(order, deps = {}) {
+  const auto = await autoCreateShipment(order, deps);
   if (auto.shipment) {
-    await notifyLabelReady(order, auto.shipment);
+    const notify = deps.notifyLabelReady || notifyLabelReady;
+    await notify(order, auto.shipment);
   }
   return auto;
 }
@@ -203,6 +416,9 @@ function shipMsgFromAuto(auto) {
   }
   if (auto.skipped === "exists") {
     return " Przesyłka InPost już istnieje dla tego zamówienia.";
+  }
+  if (auto.skipped === "in-progress") {
+    return " Tworzenie przesyłki InPost jest już w toku dla tego zamówienia.";
   }
   if (auto.skipped === "no-config") {
     return " UWAGA: brak INPOST_API_TOKEN / INPOST_ORG_ID — przesyłki nie utworzono. Uzupełnij env i utwórz przesyłkę ręcznie ze szczegółów.";
@@ -370,14 +586,27 @@ router.post(
       const { id } = req.params;
       const { buyerName, buyerAddress, buyerNip } = req.body;
 
-      const { data: pay } = await supabase
+      const { data: pay, error: payErr } = await supabase
         .from("payments")
         .select("*, courses(title), users(email)") // ← users(email) dla buyer_email
         .eq("id", id)
         .single();
-      if (!pay) throw new Error("Nie znaleziono płatności");
+      if (payErr || !pay) throw new Error("Nie znaleziono płatności");
 
-      const number = await generateInvoiceNumber(supabase);
+      if (pay.invoice_id) {
+        throw new Error("Faktura jest już wystawiona dla tej płatności.");
+      }
+      const { data: existingInv, error: existingErr } = await supabase
+        .from("invoices")
+        .select("id, invoice_number")
+        .eq("payment_id", id)
+        .limit(1)
+        .maybeSingle();
+      if (existingErr) throw existingErr;
+      if (existingInv) {
+        throw new Error(`Faktura ${existingInv.invoice_number} jest już wystawiona.`);
+      }
+
       const gross = parseFloat(pay.amount);
       const net = +(gross / 1.23).toFixed(2);
       const vat = +(gross - net).toFixed(2);
@@ -394,36 +623,40 @@ router.post(
         },
       ];
 
-      const { data: inv, error: invErr } = await supabase
-        .from("invoices")
-        .insert({
-          invoice_number: number,
-          payment_id: id,
-          user_id: pay.user_id,
-          course_id: pay.course_id,
-          buyer_name: buyerName,
-          buyer_address: buyerAddress,
-          buyer_nip: buyerNip || null,
-          buyer_email: pay.users?.email || null, // ← teraz zadziała (users dołączone wyżej)
-          total_net: net,
-          total_vat: vat,
-          total_gross: gross,
-          items,
-          status: "issued",
-        })
-        .select()
-        .single();
-      if (invErr) throw invErr;
+      const inv = await insertInvoiceRecord(supabase, (number) => ({
+        invoice_number: number,
+        payment_id: id,
+        user_id: pay.user_id,
+        course_id: pay.course_id,
+        buyer_name: buyerName,
+        buyer_address: buyerAddress,
+        buyer_nip: buyerNip || null,
+        buyer_email: pay.users?.email || null, // ← teraz zadziała (users dołączone wyżej)
+        total_net: net,
+        total_vat: vat,
+        total_gross: gross,
+        items,
+        status: pay.status === "paid" ? "paid" : "issued",
+      }));
 
-      await supabase
+      const { error: linkErr } = await supabase
         .from("payments")
         .update({ invoice_id: inv.id })
         .eq("id", id);
+      if (linkErr) {
+        console.error(
+          `[POST /platnosci/${id}/faktura] Błąd powiązania faktury ${inv.invoice_number}:`,
+          linkErr.message
+        );
+        throw new Error(
+          `Faktura ${inv.invoice_number} została zapisana, ale nie udało się powiązać jej z płatnością: ${linkErr.message}`
+        );
+      }
 
       const back = req.body && req.body.back === "kursy" ? `/kursy/${id}` : "";
       res.redirect(
         `${ADMIN_PREFIX}/platnosci${back}?success=${encodeURIComponent(
-          `Faktura ${number} wygenerowana`
+          `Faktura ${inv.invoice_number} wygenerowana`
         )}`
       );
     } catch (err) {
@@ -562,12 +795,13 @@ router.post(
       // Już wystawiona? (po invoice_id albo po invoices.book_order_id)
       if (order.invoice_id) throw new Error("Faktura jest już wystawiona dla tego zamówienia.");
       {
-        const { data: existing } = await supabase
+        const { data: existing, error: existingErr } = await supabase
           .from("invoices")
           .select("id, invoice_number")
           .eq("book_order_id", order.id)
           .limit(1)
           .maybeSingle();
+        if (existingErr) throw existingErr;
         if (existing) throw new Error(`Faktura ${existing.invoice_number} jest już wystawiona.`);
       }
 
@@ -577,43 +811,46 @@ router.post(
       const buyerNip = (req.body.buyerNip || "").trim() || dfl.nip;
       if (!buyerName) throw new Error("Podaj nazwę nabywcy (klient nie uzupełnił danych do faktury).");
 
-      const number = await generateInvoiceNumber(supabase);
       const items = bookInvoiceItems(order);
       const totalNet = +items.reduce((s, l) => s + l.net_price, 0).toFixed(2);
       const totalGross = +items.reduce((s, l) => s + l.gross_price, 0).toFixed(2);
       const totalVat = +(totalGross - totalNet).toFixed(2);
 
-      const { data: inv, error: invErr } = await supabase
-        .from("invoices")
-        .insert({
-          invoice_number: number,
-          payment_id: null,
-          book_order_id: order.id,
-          user_id: null,
-          course_id: null,
-          buyer_name: buyerName,
-          buyer_address: buyerAddress,
-          buyer_nip: buyerNip || null,
-          buyer_email: order.email || null,
-          total_net: totalNet,
-          total_vat: totalVat,
-          total_gross: totalGross,
-          items,
-          // opłacone zamówienie → faktura od razu „paid" (jak przy kursach po zaplacono)
-          status: ["paid", "shipped", "completed"].includes(order.status) ? "paid" : "issued",
-        })
-        .select()
-        .single();
-      if (invErr) throw invErr;
+      const inv = await insertInvoiceRecord(supabase, (number) => ({
+        invoice_number: number,
+        payment_id: null,
+        book_order_id: order.id,
+        user_id: null,
+        course_id: null,
+        buyer_name: buyerName,
+        buyer_address: buyerAddress,
+        buyer_nip: buyerNip || null,
+        buyer_email: order.email || null,
+        total_net: totalNet,
+        total_vat: totalVat,
+        total_gross: totalGross,
+        items,
+        // opłacone zamówienie → faktura od razu „paid" (jak przy kursach po zaplacono)
+        status: ["paid", "shipped", "completed"].includes(order.status) ? "paid" : "issued",
+      }));
 
-      await supabase
+      const { error: linkErr } = await supabase
         .from("book_orders")
         .update({ invoice_id: inv.id })
         .eq("id", order.id);
+      if (linkErr) {
+        console.error(
+          `[POST /platnosci/ksiazki/${order.id}/faktura] Błąd powiązania faktury ${inv.invoice_number}:`,
+          linkErr.message
+        );
+        throw new Error(
+          `Faktura ${inv.invoice_number} została zapisana, ale nie udało się powiązać jej z zamówieniem: ${linkErr.message}`
+        );
+      }
 
       res.redirect(
         `${ADMIN_PREFIX}/platnosci${back}?success=${encodeURIComponent(
-          `Faktura ${number} wygenerowana`
+          `Faktura ${inv.invoice_number} wygenerowana`
         )}`
       );
     } catch (err) {
@@ -632,6 +869,7 @@ router.post(
   "/platnosci/:id/usun-uczestnika",
   adminOnly,
   requireAdmin,
+  superOnly,
   async (req, res) => {
     try {
       const { data: payment, error } = await supabase
@@ -747,39 +985,10 @@ router.get("/platnosci/ksiazki/:id", adminOnly, requireAdmin, async (req, res) =
 // Utwórz przesyłkę InPost (ręcznie, ze szczegółów zamówienia)
 router.post("/platnosci/ksiazki/:id/wyslij", adminOnly, requireAdmin, async (req, res) => {
   try {
-    const { data: order, error } = await supabase
-      .from("book_orders").select("*").eq("id", req.params.id).single();
-    if (error || !order) throw new Error("Nie znaleziono zamówienia");
-    if (shipmentIdOf(order) || order.tracking_number)
-      throw new Error("Przesyłka już utworzona" + (order.tracking_number ? " (numer: " + order.tracking_number + ")" : ""));
-    if (order.status !== "paid") throw new Error("Zamówienie nie jest opłacone — najpierw oznacz płatność.");
-
-    const size = req.body.size || autoParcelSize(order);
-    const kind = deliveryKindOf(order);
-
-    let shipment;
-    if (kind === "courier") {
-      shipment = await inpost.createCourierShipment(order, size, req.body.sending_method || "dispatch_order");
-    } else if (kind === "parcel_locker") {
-      shipment = await inpost.createLockerShipment(order, size);
-    } else {
-      throw new Error(`Nieznana metoda dostawy „${order.delivery_method}” — utwórz przesyłkę bezpośrednio w Managerze InPost.`);
-    }
-
-    await saveShipmentToOrder(order.id, shipment, size);
-    try {
-      const ready = await inpost.waitUntilLabelReady(shipment.id);
-      if (ready.trackingNumber || ready.status) {
-        shipment = {
-          ...shipment,
-          status: ready.status || shipment.status,
-          trackingNumber: ready.trackingNumber || shipment.trackingNumber,
-        };
-        await saveShipmentToOrder(order.id, shipment, size);
-      }
-    } catch (e) {
-      console.error("[ksiazki/wyslij] waitUntilLabelReady:", e.message);
-    }
+    const { order, shipment } = await createManualShipment(supabase, req.params.id, {
+      size: req.body.size,
+      sendingMethod: req.body.sending_method || "dispatch_order",
+    });
 
     await notifyLabelReady(order, shipment);
 
@@ -802,10 +1011,14 @@ router.post("/platnosci/ksiazki/:id/wyslano", adminOnly, requireAdmin, async (re
     if (order.status === "shipped") throw new Error("Zamówienie jest już oznaczone jako wysłane.");
     if (order.status !== "paid") throw new Error("Najpierw zaksięguj płatność (przycisk „Zapłacono”).");
 
-    await supabase.from("book_orders").update({
+    const { error: updErr } = await supabase.from("book_orders").update({
       status: "shipped",
       shipped_at: new Date().toISOString(),
     }).eq("id", order.id);
+    if (updErr) {
+      console.error(`[ksiazki/wyslano] Błąd aktualizacji zamówienia ${order.id}:`, updErr.message);
+      throw new Error("Błąd zapisu statusu wysyłki: " + updErr.message);
+    }
 
     // Mail do klienta o wysyłce (błąd maila nie cofa zmiany statusu)
     let mailInfo = "";
@@ -840,7 +1053,11 @@ router.post("/platnosci/ksiazki/:id/usun-przesylke", adminOnly, requireAdmin, as
 
     await inpost.cancelShipment(shipmentId);
     await clearShipmentFromOrder(order.id);
-    await supabase.from("book_orders").update({ status: "paid" }).eq("id", order.id);
+    const { error: updErr } = await supabase.from("book_orders").update({ status: "paid" }).eq("id", order.id);
+    if (updErr) {
+      console.error(`[ksiazki/usun-przesylke] Błąd aktualizacji statusu zamówienia ${order.id}:`, updErr.message);
+      throw new Error("Błąd aktualizacji statusu zamówienia: " + updErr.message);
+    }
 
     // Mail do klienta o anulowanej przesyłce (błąd maila nie cofa operacji)
     let mailInfo = "";
@@ -876,7 +1093,11 @@ router.post("/platnosci/ksiazki/:id/anuluj", adminOnly, requireAdmin, superOnly,
       await clearShipmentFromOrder(order.id);
     }
 
-    await supabase.from("book_orders").update({ status: "canceled" }).eq("id", order.id);
+    const { error: updErr } = await supabase.from("book_orders").update({ status: "canceled" }).eq("id", order.id);
+    if (updErr) {
+      console.error(`[ksiazki/anuluj] Błąd anulowania zamówienia ${order.id}:`, updErr.message);
+      throw new Error("Błąd zapisu anulowania zamówienia: " + updErr.message);
+    }
 
     // Mail do klienta o anulowanym zamówieniu (błąd maila nie cofa operacji)
     let mailInfo = "";
@@ -916,7 +1137,10 @@ router.get("/platnosci/ksiazki/:id/etykieta", adminOnly, requireAdmin, async (re
         const patch = { inpost_status_at: new Date().toISOString() };
         if (ready.status) patch.inpost_status = ready.status;
         if (ready.trackingNumber) patch.tracking_number = String(ready.trackingNumber);
-        await supabase.from("book_orders").update(patch).eq("id", order.id);
+        const { error: updErr } = await supabase.from("book_orders").update(patch).eq("id", order.id);
+        if (updErr) {
+          console.error(`[ksiazki/etykieta] Błąd aktualizacji statusu przesyłki ${order.id}:`, updErr.message);
+        }
       }
       const pdf = await inpost.getLabelPdf(shipmentId);
       res.setHeader("Content-Type", "application/pdf");
@@ -959,16 +1183,24 @@ router.post(
       if (!r.ok) throw new Error(json.error || "Błąd serwisu płatności");
 
       // faktura powiązana -> paid
-      const { data: pay } = await supabase
+      const { data: pay, error: payReadErr } = await supabase
         .from("payments")
         .select("invoice_id")
         .eq("id", req.params.id)
         .single();
+      if (payReadErr) {
+        console.error(`[platnosci/zaplacono] Błąd odczytu invoice_id dla ${req.params.id}:`, payReadErr.message);
+        throw new Error("Wpłata zaksięgowana, ale nie udało się odczytać powiązanej faktury: " + payReadErr.message);
+      }
       if (pay?.invoice_id) {
-        await supabase
+        const { error: invUpdErr } = await supabase
           .from("invoices")
           .update({ status: "paid" })
           .eq("id", pay.invoice_id);
+        if (invUpdErr) {
+          console.error(`[platnosci/zaplacono] Błąd aktualizacji faktury ${pay.invoice_id}:`, invUpdErr.message);
+          throw new Error("Wpłata zaksięgowana, ale nie udało się zaktualizować statusu faktury: " + invUpdErr.message);
+        }
       }
 
       res.redirect(
@@ -1019,10 +1251,14 @@ router.post(
 
       // faktura powiązana -> paid (lustro logiki z kursów)
       if (order.invoice_id) {
-        await supabase
+        const { error: invUpdErr } = await supabase
           .from("invoices")
           .update({ status: "paid" })
           .eq("id", order.invoice_id);
+        if (invUpdErr) {
+          console.error(`[ksiazki/zaplacono] Błąd aktualizacji faktury ${order.invoice_id}:`, invUpdErr.message);
+          throw new Error("Wpłata zaksięgowana, ale nie udało się zaktualizować statusu faktury: " + invUpdErr.message);
+        }
       }
       // Auto-przesyłka po zaksięgowaniu. Błąd InPost NIE cofa płatności —
       // dokłada tylko ostrzeżenie do komunikatu (przesyłkę utworzysz ręcznie).
@@ -1176,11 +1412,16 @@ module.exports.helpers = {
   shipmentIdOf,
   saveShipmentToOrder,
   clearShipmentFromOrder,
+  claimShipmentLockInDb,
+  releaseShipmentLockInDb,
   autoCreateShipment,
+  createManualShipment,
   trySendMail,
   notifyLabelReady,
   ensureShipmentAfterPaid,
   shipMsgFromAuto,
   bookInvoiceItems,
   bookInvoiceDefaults,
+  SHIPMENT_CREATING_STATUS,
+  SHIPMENT_LOCK_TTL_MS,
 };

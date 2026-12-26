@@ -1,0 +1,160 @@
+<%
+  const homeHref = locals.v2HomePath || `${adminPrefix}/pulpit`;
+  const modulePrefix = locals.v2ModulePrefix || adminPrefix;
+  const displayPath = typeof requestedPath === "string" && requestedPath ? requestedPath : "";
+
+  const shortcuts = [
+    {
+      href: homeHref,
+      icon: "home",
+      tone: "is-brand",
+      title: "Pulpit",
+      desc: "Sprawy bieżące",
+    },
+    {
+      href: `${modulePrefix}/platnosci`,
+      icon: "payments",
+      tone: "is-warm",
+      title: "Płatności",
+      desc: "Kolejka wpłat",
+    },
+    {
+      href: `${modulePrefix}/kursy`,
+      icon: "courses",
+      tone: "is-clear",
+      title: "Kursy",
+      desc: "Edycje i uczestnicy",
+    },
+    {
+      href: `${modulePrefix}/pomoc`,
+      icon: "faqPanel",
+      tone: "is-neutral",
+      title: "Pomoc",
+      desc: "FAQ i baza wiedzy",
+    },
+  ];
+%>
+
+<section class="cc-nf-root" aria-labelledby="cc-nf-title">
+  <article class="cc-card cc-nf-hero cc-reveal" style="--cc-delay: 0ms" data-cc-nf-hero>
+    <div class="cc-nf-grid" aria-hidden="true"></div>
+    <div class="cc-nf-ambient" aria-hidden="true"></div>
+    <div class="cc-nf-spotlight" aria-hidden="true"></div>
+
+    <header class="cc-nf-meta">
+      <span class="cc-nf-status">
+        <i aria-hidden="true"></i>
+        <span>HTTP 404 · Nie znaleziono zasobu</span>
+      </span>
+      <% if (displayPath) { %>
+        <code class="cc-nf-path" title="<%= displayPath %>"><%= displayPath %></code>
+      <% } %>
+    </header>
+
+    <div class="cc-nf-stage" aria-hidden="true">
+      <svg
+        class="cc-nf-signal"
+        viewBox="0 0 920 180"
+        fill="none"
+        preserveAspectRatio="xMidYMid slice"
+        data-cc-nf-signal
+      >
+        <defs>
+          <linearGradient id="ccNfAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" class="cc-nf-stop-top" />
+            <stop offset="100%" class="cc-nf-stop-bottom" />
+          </linearGradient>
+          <linearGradient id="ccNfLineGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" class="cc-nf-line-start" />
+            <stop offset="76%" class="cc-nf-line-mid" />
+            <stop offset="100%" class="cc-nf-line-end" />
+          </linearGradient>
+        </defs>
+
+        <line x1="0" y1="104" x2="920" y2="104" class="cc-nf-baseline" />
+
+        <path
+          class="cc-nf-area"
+          data-cc-nf-area
+          d="M 0 104 L 78 104 C 92 104 98 92 108 92 C 117 92 122 112 132 112 C 142 112 148 78 158 78 C 168 78 174 120 184 120 C 193 120 199 104 212 104 L 236 104 C 246 104 252 88 261 88 C 269 88 274 116 282 116 C 291 116 297 36 307 36 C 316 36 321 144 329 144 C 334 144 337 104 342 104 L 342 180 L 0 180 Z"
+          fill="url(#ccNfAreaGrad)"
+        />
+
+        <path
+          class="cc-nf-line-live"
+          data-cc-nf-live
+          d="M 0 104 L 78 104 C 92 104 98 92 108 92 C 117 92 122 112 132 112 C 142 112 148 78 158 78 C 168 78 174 120 184 120 C 193 120 199 104 212 104 L 236 104 C 246 104 252 88 261 88 C 269 88 274 116 282 116 C 291 116 297 36 307 36 C 316 36 321 144 329 144 C 334 144 337 104 342 104"
+          stroke="url(#ccNfLineGrad)"
+        />
+
+        <path
+          class="cc-nf-line-lost"
+          data-cc-nf-lost
+          d="M 578 104 L 920 104"
+        />
+
+        <g class="cc-nf-beacon" data-cc-nf-beacon>
+          <circle class="cc-nf-beacon-ring" cx="342" cy="104" r="13" />
+          <circle class="cc-nf-beacon-core" cx="342" cy="104" r="4.5" />
+          <circle class="cc-nf-ghost-node" cx="578" cy="104" r="3.5" />
+        </g>
+      </svg>
+
+      <div class="cc-nf-code">
+        <span class="cc-nf-digit">4</span>
+        <span class="cc-nf-zero">
+          <span class="cc-nf-zero-glyph">0</span>
+        </span>
+        <span class="cc-nf-digit">4</span>
+      </div>
+    </div>
+
+    <div class="cc-nf-copy">
+      <h1 id="cc-nf-title" class="cc-nf-title">
+        Nie znaleźliśmy tej <span>strony</span> w panelu
+      </h1>
+      <p class="cc-nf-desc">
+        Adres może być nieaktualny, zasób został usunięty albo w ścieżce wkradła się literówka.
+        Wróć na Pulpit lub otwórz szybką wyszukiwarkę modułów.
+      </p>
+    </div>
+
+    <div class="cc-nf-actions">
+      <a class="cc-cta cc-nf-btn-primary" href="<%= homeHref %>">
+        <%- include('../../../shared/components/icon', { name: 'home' }) %>
+        <span>Wróć na Pulpit</span>
+        <%- include('../../../shared/components/icon', { name: 'arrow' }) %>
+      </a>
+      <button type="button" class="cc-nf-btn-secondary" data-v2-open-command>
+        <%- include('../../../shared/components/icon', { name: 'search' }) %>
+        <span>Szukaj w panelu</span>
+        <kbd class="v2-kbd">⌘K</kbd>
+      </button>
+    </div>
+  </article>
+
+  <section class="cc-nf-shortcuts" aria-label="Szybki powrót do modułów">
+    <div class="cc-nf-shortcuts-head cc-reveal" style="--cc-delay: 110ms">
+      <p class="cc-kicker">Szybki powrót</p>
+      <span class="cc-nf-shortcuts-hint">Najczęściej otwierane moduły panelu</span>
+    </div>
+    <div class="cc-nf-tiles">
+      <% shortcuts.forEach(function (item, idx) { %>
+        <a
+          class="cc-nf-tile"
+          href="<%= item.href %>"
+          style="--cc-nf-tile-delay: <%= 150 + idx * 45 %>ms"
+        >
+          <span class="cc-nf-tile-icon <%= item.tone %>" aria-hidden="true">
+            <%- include('../../../shared/components/icon', { name: item.icon }) %>
+          </span>
+          <span class="cc-nf-tile-copy">
+            <strong><%= item.title %></strong>
+            <span><%= item.desc %></span>
+          </span>
+          <span class="cc-nf-tile-arrow" aria-hidden="true">→</span>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+</section>

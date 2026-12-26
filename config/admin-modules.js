@@ -135,6 +135,14 @@ module.exports = [
     status: "ready",
   },
   {
+    key: "zgloszenia",
+    name: "Zgłoszenia z czatu",
+    path: "/zgloszenia",
+    icon: "chat",
+    desc: "Sprawy eskalowane z czatu AI „Edzio” — do przejęcia przez człowieka",
+    status: "beta",
+  },
+  {
     key: "kontakt",
     name: "Pomoc",
     path: "/kontakt",

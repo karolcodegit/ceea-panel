@@ -1,4 +1,5 @@
 const supabase = require("../../../config/supabase");
+const { superOnly } = require("../../../middleware/auth");
 const courses = require("../../../services/courses");
 
 module.exports = function registerCourseRoutes(router, { renderStage }) {
@@ -72,7 +73,7 @@ module.exports = function registerCourseRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/kursy/:id/usun", async (req, res) => {
+  router.post("/kursy/:id/usun", superOnly, async (req, res) => {
     try {
       await courses.deleteCourse(supabase, req.params.id);
       return redirect(res, kursy(res), "success", "Usunięto kurs");

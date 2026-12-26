@@ -7,117 +7,396 @@
   const mailLocal = e.mailLocal || {};
   const ga = locals.ga4 || {};
   const fmt = function (n) { return h.formatMoney(n); };
+
+  const revSeries = Array.isArray(charts.revenue30) ? charts.revenue30 : [];
+  const revActiveDays = revSeries.filter(function (row) { return (Number(row.value) || 0) > 0; }).length;
+  const revPeak = revSeries.reduce(function (best, row) {
+    const val = Number(row.value) || 0;
+    return val > best.value ? { label: row.label, date: row.date, value: val } : best;
+  }, { label: "", date: "", value: 0 });
+
+  const mixSeries = Array.isArray(charts.paymentMix) ? charts.paymentMix : [];
+  const mixTotal = mixSeries.reduce(function (sum, row) { return sum + (Number(row.count) || 0); }, 0);
+
+  const visitsSeries = Array.isArray(charts.visits14) ? charts.visits14 : [];
+  const visits14Total = visitsSeries.reduce(function (sum, row) { return sum + (Number(row.value) || 0); }, 0);
+  const visits14Avg = visitsSeries.length ? Math.round(visits14Total / visitsSeries.length) : 0;
+  const visits14Peak = visitsSeries.reduce(function (best, row) {
+    const val = Number(row.value) || 0;
+    return val > best.value ? { label: row.label, date: row.date, value: val } : best;
+  }, { label: "", date: "", value: 0 });
+
+  const totalOps =
+    (Number(k.awaitingPayments) || 0) +
+    (Number(k.toShip) || 0) +
+    (Number(k.invoicesDue) || 0) +
+    (Number(k.polpoUnread) || 0);
+
+  const pl = mailLocal.polpoLimits || {};
+  const mailLimit = Number(mailLocal.limit) || Number(pl.mailboxDay) || 200;
+  const mailSent = Number(mailLocal.sentToday) || 0;
+  const mailRemaining = mailLocal.remaining != null
+    ? Number(mailLocal.remaining)
+    : Math.max(0, mailLimit - mailSent);
+  const mailUsage = mailLimit ? Math.min(100, Math.round((mailSent / mailLimit) * 100)) : 0;
+  const mailNearLimit = mailLimit > 0 && mailRemaining <= Math.max(5, Math.ceil(mailLimit * 0.1));
+
+  const gaSources = Array.isArray(ga.sources) ? ga.sources.slice(0, 5) : [];
+  const gaSourceMax = gaSources.reduce(function (m, s) { return Math.max(m, Number(s.count) || 0); }, 1);
+  const gaDevices = Array.isArray(ga.devices) ? ga.devices.slice(0, 4) : [];
+  const gaDeviceTotal = gaDevices.reduce(function (sum, d) { return sum + (Number(d.count) || 0); }, 0) || 1;
+  const deviceLabels = { desktop: "Komputer", mobile: "Telefon", tablet: "Tablet" };
+  const channelLabels = {
+    "Organic Search": "Wyszukiwarka",
+    Direct: "Bezpośrednie",
+    Referral: "Odesłania",
+    "Organic Social": "Social media",
+    "Paid Search": "Reklama w Google",
+    Email: "E-mail",
+    Unassigned: "Inne",
+  };
 %>
 <section class="v2-module v2-exec" aria-label="Pulpit ownerski">
-  <header class="v2-module-header">
-    <div>
-      <p class="v2-kicker">Owner · executive overview</p>
-      <h1>Pulpit ownerski</h1>
-      <p>
-        KPI, wykresy i skróty do kolejek operacyjnych.
-        <% if (e.activeCourse) { %>Aktywny kurs: <strong><%= e.activeCourse.title %></strong>.<% } %>
-      </p>
+  <header class="v2-exec-hero">
+    <div class="v2-exec-hero-main">
+      <div class="v2-exec-meta">
+        <span class="v2-exec-date"><%= h.formatLongDate(e.generatedAt) %></span>
+        <span class="v2-exec-sep" aria-hidden="true">·</span>
+        <span class="v2-exec-kicker">Panel ownerski · przegląd wykonawczy</span>
+        <span class="v2-exec-pill <%= totalOps > 0 ? 'is-attention' : 'is-clear' %>">
+          <i aria-hidden="true"></i>
+          <% if (totalOps > 0) { %>
+            <%= totalOps %> <%= h.plural(totalOps, "sprawa operacyjna", "sprawy operacyjne", "spraw operacyjnych") %>
+          <% } else { %>
+            Wszystkie kolejki czyste
+          <% } %>
+        </span>
+        <% if (e.activeCourse) { %>
+          <span class="v2-exec-course-chip" title="Aktywny kurs: <%= e.activeCourse.title %>">
+            <i aria-hidden="true"></i>
+            <span><%= e.activeCourse.title %></span>
+          </span>
+        <% } %>
+      </div>
+      <h1 class="v2-exec-title">Pulpit <span>ownerski</span></h1>
     </div>
     <div class="v2-exec-header-actions">
-      <a class="v2-button" href="<%= queues.pulpit ? queues.pulpit.href : (adminPrefix + '/pulpit') %>">Pulpit operacyjny</a>
-      <a class="v2-button v2-button-primary" href="<%= queues.payments ? queues.payments.href : (adminPrefix + '/platnosci') %>">Płatności</a>
+      <span class="v2-exec-updated">Aktualizacja: <strong><%= h.formatDateTime(e.generatedAt) %></strong></span>
+      <a class="v2-button v2-exec-ghost-btn" href="<%= queues.pulpit ? queues.pulpit.href : (adminPrefix + '/pulpit') %>">
+        <%- include('../../../shared/components/icon', { name: 'home' }) %>
+        <span>Pulpit operacyjny</span>
+      </a>
+      <a class="v2-exec-cta" href="<%= queues.payments ? queues.payments.href : (adminPrefix + '/platnosci') %>">
+        <%- include('../../../shared/components/icon', { name: 'payments' }) %>
+        <span>Płatności</span>
+        <%- include('../../../shared/components/icon', { name: 'arrow' }) %>
+      </a>
     </div>
   </header>
 
   <% if (e.error) { %><p class="v2-notice is-alert"><%= e.error %></p><% } %>
 
-  <div class="v2-exec-kpis" aria-label="KPI">
-    <article class="v2-exec-kpi">
-      <span>Przychód kursów · 30 dni</span>
-      <strong data-countup data-value="<%= Number(k.revenue30) || 0 %>" data-money="1">0</strong>
-      <small>po dacie opłacenia</small>
+  <div class="v2-exec-kpis" aria-label="Najważniejsze wskaźniki KPI">
+    <article class="v2-exec-kpi is-brand">
+      <div class="v2-exec-kpi-top">
+        <span class="v2-exec-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'payments' }) %></span>
+        <span class="v2-exec-kpi-tag"><i aria-hidden="true"></i>30 dni</span>
+      </div>
+      <div class="v2-exec-kpi-body">
+        <span class="v2-exec-kpi-label">Przychód kursów</span>
+        <strong data-countup data-value="<%= Number(k.revenue30) || 0 %>" data-money="1"><%= fmt(k.revenue30) %></strong>
+      </div>
+      <div class="v2-exec-kpi-foot">
+        <small>po dacie opłacenia</small>
+      </div>
     </article>
-    <article class="v2-exec-kpi">
-      <span>Opłaceni na aktywnym kursie</span>
-      <strong data-countup data-value="<%= Number(k.paidOnActive) || 0 %>">0</strong>
-      <small><%= e.activeCourse ? e.activeCourse.title : 'brak aktywnego kursu' %></small>
+
+    <article class="v2-exec-kpi is-clear">
+      <div class="v2-exec-kpi-top">
+        <span class="v2-exec-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'courses' }) %></span>
+        <span class="v2-exec-kpi-tag"><i aria-hidden="true"></i>Aktywny</span>
+      </div>
+      <div class="v2-exec-kpi-body">
+        <span class="v2-exec-kpi-label">Opłaceni na kursie</span>
+        <strong data-countup data-value="<%= Number(k.paidOnActive) || 0 %>"><%= Number(k.paidOnActive) || 0 %></strong>
+      </div>
+      <div class="v2-exec-kpi-foot">
+        <small><%= e.activeCourse ? e.activeCourse.title : 'brak aktywnego kursu' %></small>
+      </div>
     </article>
-    <a class="v2-exec-kpi is-link" href="<%= queues.awaiting ? queues.awaiting.href : '#' %>">
-      <span>Oczekujące płatności</span>
-      <strong data-countup data-value="<%= Number(k.awaitingPayments) || 0 %>">0</strong>
-      <small>kolejka operacyjna ↗</small>
+
+    <a class="v2-exec-kpi is-link <%= Number(k.awaitingPayments) > 0 ? 'is-warm' : 'is-clear' %>" href="<%= queues.awaiting ? queues.awaiting.href : '#' %>">
+      <div class="v2-exec-kpi-top">
+        <span class="v2-exec-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'clock' }) %></span>
+        <span class="v2-exec-kpi-tag"><i aria-hidden="true"></i><%= Number(k.awaitingPayments) > 0 ? 'Do weryfikacji' : 'Brak zaległości' %></span>
+      </div>
+      <div class="v2-exec-kpi-body">
+        <span class="v2-exec-kpi-label">Oczekujące płatności</span>
+        <strong data-countup data-value="<%= Number(k.awaitingPayments) || 0 %>"><%= Number(k.awaitingPayments) || 0 %></strong>
+      </div>
+      <div class="v2-exec-kpi-foot">
+        <small>kolejka operacyjna</small>
+        <span class="v2-exec-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
     </a>
-    <a class="v2-exec-kpi is-link" href="<%= queues.shipping ? queues.shipping.href : '#' %>">
-      <span>Do wysłania</span>
-      <strong data-countup data-value="<%= Number(k.toShip) || 0 %>">0</strong>
-      <small>książki paid ↗</small>
+
+    <a class="v2-exec-kpi is-link <%= Number(k.toShip) > 0 ? 'is-brand' : 'is-clear' %>" href="<%= queues.shipping ? queues.shipping.href : '#' %>">
+      <div class="v2-exec-kpi-top">
+        <span class="v2-exec-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'package' }) %></span>
+        <span class="v2-exec-kpi-tag"><i aria-hidden="true"></i><%= Number(k.toShip) > 0 ? 'Do nadania' : 'Wysłane' %></span>
+      </div>
+      <div class="v2-exec-kpi-body">
+        <span class="v2-exec-kpi-label">Do wysłania</span>
+        <strong data-countup data-value="<%= Number(k.toShip) || 0 %>"><%= Number(k.toShip) || 0 %></strong>
+      </div>
+      <div class="v2-exec-kpi-foot">
+        <small>opłacone zamówienia książek</small>
+        <span class="v2-exec-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
     </a>
-    <a class="v2-exec-kpi is-link" href="<%= queues.invoices ? queues.invoices.href : '#' %>">
-      <span>Faktury do wystawienia</span>
-      <strong data-countup data-value="<%= Number(k.invoicesDue) || 0 %>">0</strong>
-      <small>do wystawienia ↗</small>
+
+    <a class="v2-exec-kpi is-link <%= Number(k.invoicesDue) > 0 ? 'is-brand' : 'is-clear' %>" href="<%= queues.invoices ? queues.invoices.href : '#' %>">
+      <div class="v2-exec-kpi-top">
+        <span class="v2-exec-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'invoice' }) %></span>
+        <span class="v2-exec-kpi-tag"><i aria-hidden="true"></i><%= Number(k.invoicesDue) > 0 ? 'Do wystawienia' : 'Komplet' %></span>
+      </div>
+      <div class="v2-exec-kpi-body">
+        <span class="v2-exec-kpi-label">Faktury do wystawienia</span>
+        <strong data-countup data-value="<%= Number(k.invoicesDue) || 0 %>"><%= Number(k.invoicesDue) || 0 %></strong>
+      </div>
+      <div class="v2-exec-kpi-foot">
+        <small>wnioski klientów</small>
+        <span class="v2-exec-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
     </a>
-    <a class="v2-exec-kpi is-link <%= k.polpoUnread ? 'is-warn' : '' %>" href="<%= queues.polpo ? queues.polpo.href : 'https://polpomail.com' %>" target="_blank" rel="noopener noreferrer">
-      <span>Polpo · nieprzeczytane</span>
-      <strong data-countup data-value="<%= Number(k.polpoUnread) || 0 %>">0</strong>
-      <small>INBOX ↗</small>
+
+    <a class="v2-exec-kpi is-link <%= k.polpoUnread ? 'is-warn' : 'is-clear' %>" href="<%= queues.polpo ? queues.polpo.href : 'https://polpomail.com' %>" target="_blank" rel="noopener noreferrer">
+      <div class="v2-exec-kpi-top">
+        <span class="v2-exec-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'mail' }) %></span>
+        <span class="v2-exec-kpi-tag"><i aria-hidden="true"></i><%= k.polpoUnread ? 'Nowe' : 'Czysta' %></span>
+      </div>
+      <div class="v2-exec-kpi-body">
+        <span class="v2-exec-kpi-label">Polpo · nieprzeczytane</span>
+        <strong data-countup data-value="<%= Number(k.polpoUnread) || 0 %>"><%= Number(k.polpoUnread) || 0 %></strong>
+      </div>
+      <div class="v2-exec-kpi-foot">
+        <small>Polpo Mail · INBOX</small>
+        <span class="v2-exec-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
     </a>
   </div>
 
   <div class="v2-exec-grid">
-    <section class="v2-panel v2-exec-card">
-      <div class="v2-panel-title">
-        <h2>Przychód · 30 dni</h2>
-        <span><%= fmt(k.revenue30) %></span>
+    <!-- Row 1 Left: Revenue 30d -->
+    <section class="v2-panel v2-exec-card v2-exec-revenue-card" aria-labelledby="exec-revenue-title">
+      <div class="v2-exec-card-head">
+        <div class="v2-exec-head-left">
+          <span class="v2-exec-card-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'dashboard' }) %></span>
+          <div>
+            <p class="v2-exec-eyebrow">Finanse · kursy po dacie opłacenia</p>
+            <div class="v2-exec-title-row">
+              <h2 id="exec-revenue-title">Przychód · 30 dni</h2>
+              <span class="v2-exec-badge is-warm"><%= fmt(k.revenue30) %></span>
+            </div>
+          </div>
+        </div>
+        <a class="v2-exec-head-link" href="<%= queues.payments ? queues.payments.href : (adminPrefix + '/platnosci') %>">Płatności ↗</a>
       </div>
-      <div class="v2-exec-chart-wrap"><canvas id="execRevenueChart" aria-label="Wykres przychodu 30 dni"></canvas></div>
+
+      <div class="v2-exec-chart-panel">
+        <div class="v2-exec-chart-wrap"><canvas id="execRevenueChart" aria-label="Wykres przychodu 30 dni"></canvas></div>
+      </div>
+
+      <div class="v2-exec-stat-strip">
+        <div>
+          <span>Suma 30 dni</span>
+          <strong><%= fmt(k.revenue30) %></strong>
+        </div>
+        <div>
+          <span>Najlepszy dzień</span>
+          <strong><%= revPeak.value > 0 ? fmt(revPeak.value) : '—' %><% if (revPeak.value > 0 && revPeak.label) { %> <small>· <%= revPeak.label %></small><% } %></strong>
+        </div>
+        <div>
+          <span>Dni z wpłatami</span>
+          <strong><%= revActiveDays %> <small>/ <%= revSeries.length || 30 %></small></strong>
+        </div>
+      </div>
     </section>
 
-    <section class="v2-panel v2-exec-card">
-      <div class="v2-panel-title"><h2>Statusy płatności</h2><span>kursy</span></div>
-      <div class="v2-exec-chart-wrap v2-exec-chart-mix"><canvas id="execMixChart" aria-label="Mix statusów płatności"></canvas></div>
+    <!-- Row 1 Right: Payment Mix -->
+    <section class="v2-panel v2-exec-card v2-exec-mix-card" aria-labelledby="exec-mix-title">
+      <div class="v2-exec-card-head">
+        <div class="v2-exec-head-left">
+          <span class="v2-exec-card-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'payments' }) %></span>
+          <div>
+            <p class="v2-exec-eyebrow">Struktura wpłat · kursy</p>
+            <div class="v2-exec-title-row">
+              <h2 id="exec-mix-title">Statusy płatności</h2>
+              <span class="v2-exec-badge"><%= mixTotal %></span>
+            </div>
+          </div>
+        </div>
+        <a class="v2-exec-head-link" href="<%= queues.awaiting ? queues.awaiting.href : (adminPrefix + '/platnosci/oczekujace') %>">Oczekujące ↗</a>
+      </div>
+
+      <div class="v2-exec-chart-panel v2-exec-chart-panel-mix">
+        <div class="v2-exec-chart-wrap v2-exec-chart-mix"><canvas id="execMixChart" aria-label="Mix statusów płatności"></canvas></div>
+      </div>
     </section>
 
-    <section class="v2-panel v2-exec-card">
-      <div class="v2-panel-title">
-        <h2>Odwiedziny · 14 dni</h2>
-        <span><%= Number(k.visitsToday) || 0 %> dziś / <%= Number(k.visits30) || 0 %> · 30d</span>
+    <!-- Row 2 Left: Visits 14d + Real GA4 & Audience Breakdown -->
+    <section class="v2-panel v2-exec-card v2-exec-visits-card" aria-labelledby="exec-visits-title">
+      <div class="v2-exec-card-head">
+        <div class="v2-exec-head-left">
+          <span class="v2-exec-card-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'resources' }) %></span>
+          <div>
+            <p class="v2-exec-eyebrow">Analityka · ruch na stronie</p>
+            <div class="v2-exec-title-row">
+              <h2 id="exec-visits-title">Odwiedziny · 14 dni</h2>
+              <span class="v2-exec-badge"><%= Number(k.visitsToday) || 0 %> dziś · <%= Number(k.visits30) || 0 %> / 30d</span>
+            </div>
+          </div>
+        </div>
+        <% if (ga.configured) { %>
+          <a class="v2-exec-head-link" href="https://analytics.google.com/" target="_blank" rel="noopener noreferrer">Raport GA4 ↗</a>
+        <% } %>
       </div>
-      <div class="v2-exec-chart-wrap"><canvas id="execVisitsChart" aria-label="Wykres odwiedzin 14 dni"></canvas></div>
+
+      <div class="v2-exec-mini-metrics">
+        <div class="v2-exec-mini-tile">
+          <span>Odwiedziny dziś</span>
+          <strong data-countup data-value="<%= Number(k.visitsToday) || 0 %>"><%= Number(k.visitsToday) || 0 %></strong>
+        </div>
+        <div class="v2-exec-mini-tile">
+          <span>Suma 14 dni</span>
+          <strong data-countup data-value="<%= visits14Total %>"><%= visits14Total %></strong>
+        </div>
+        <div class="v2-exec-mini-tile">
+          <span>Średnia / dzień</span>
+          <strong><%= visits14Avg %></strong>
+        </div>
+        <div class="v2-exec-mini-tile is-warm-accent">
+          <span>Szczyt 14 dni</span>
+          <strong><%= visits14Peak.value %><% if (visits14Peak.value > 0 && visits14Peak.label) { %> <small>· <%= visits14Peak.label %></small><% } %></strong>
+        </div>
+      </div>
+
+      <div class="v2-exec-chart-panel">
+        <div class="v2-exec-chart-wrap v2-exec-chart-visits"><canvas id="execVisitsChart" aria-label="Wykres odwiedzin 14 dni"></canvas></div>
+      </div>
+
       <% if (ga.configured) { %>
-        <div class="v2-exec-ga4">
-          <div><span>GA4 nowi</span><strong><%= ga.newUsers30 %></strong></div>
-          <div><span>Sesje</span><strong><%= ga.sessions30 %></strong></div>
-          <div><span>Śr. czas</span><strong><%= ga.avgEngagementSec %> s</strong></div>
+        <div class="v2-exec-ga4-panel">
+          <div class="v2-exec-subhead">
+            <span>Google Analytics · ostatnie 30 dni</span>
+            <span>
+              Dziś: <strong><%= ga.visitors ? ga.visitors.today : 0 %></strong>
+              · 7d: <strong><%= ga.visitors ? ga.visitors.week : 0 %></strong>
+              · 30d: <strong><%= ga.visitors ? ga.visitors.month : 0 %></strong>
+            </span>
+          </div>
+          <div class="v2-exec-ga4">
+            <div><span>GA4 nowi</span><strong><%= ga.newUsers30 %></strong></div>
+            <div><span>Sesje</span><strong><%= ga.sessions30 %></strong></div>
+            <div><span>Śr. czas</span><strong><%= ga.avgEngagementSec %> s</strong></div>
+            <div><span>Użytkownicy panelu</span><strong><%= Number(k.usersTotal) || 0 %></strong></div>
+          </div>
+
+          <% if (gaSources.length || gaDevices.length) { %>
+            <div class="v2-exec-ga4-breakdown">
+              <% if (gaSources.length) { %>
+                <div class="v2-exec-breakdown-col">
+                  <p class="v2-exec-breakdown-title">Kanały ruchu · 30 dni</p>
+                  <ul class="v2-exec-bar-list">
+                    <% gaSources.forEach(function (src) {
+                      const pct = Math.max(6, Math.round(((Number(src.count) || 0) / gaSourceMax) * 100));
+                      const label = channelLabels[src.name] || src.name;
+                    %>
+                      <li>
+                        <div class="v2-exec-bar-row">
+                          <span><%= label %></span>
+                          <strong><%= src.count %></strong>
+                        </div>
+                        <div class="v2-exec-bar-track"><i style="width: <%= pct %>%"></i></div>
+                      </li>
+                    <% }) %>
+                  </ul>
+                </div>
+              <% } %>
+
+              <% if (gaDevices.length) { %>
+                <div class="v2-exec-breakdown-col">
+                  <p class="v2-exec-breakdown-title">Urządzenia · 30 dni</p>
+                  <ul class="v2-exec-bar-list">
+                    <% gaDevices.forEach(function (dev) {
+                      const key = String(dev.name || "").toLowerCase();
+                      const pct = Math.round(((Number(dev.count) || 0) / gaDeviceTotal) * 100);
+                    %>
+                      <li>
+                        <div class="v2-exec-bar-row">
+                          <span><%= deviceLabels[key] || dev.name %></span>
+                          <strong><%= pct %>% <small>(<%= dev.count %>)</small></strong>
+                        </div>
+                        <div class="v2-exec-bar-track is-emerald"><i style="width: <%= Math.max(6, pct) %>%"></i></div>
+                      </li>
+                    <% }) %>
+                  </ul>
+                </div>
+              <% } %>
+            </div>
+          <% } %>
+        </div>
+      <% } else { %>
+        <div class="v2-exec-ga4-panel">
+          <div class="v2-exec-subhead">
+            <span>Podsumowanie odbiorców i serwisu</span>
+            <span>dane lokalne</span>
+          </div>
+          <div class="v2-exec-ga4">
+            <div><span>Odwiedziny · 30 dni</span><strong><%= Number(k.visits30) || 0 %></strong></div>
+            <div><span>Użytkownicy panelu</span><strong><%= Number(k.usersTotal) || 0 %></strong></div>
+            <div><span>Opłaceni · kurs</span><strong><%= Number(k.paidOnActive) || 0 %></strong></div>
+            <div><span>Śr. odwiedzin / 14d</span><strong><%= visits14Avg %></strong></div>
+          </div>
         </div>
       <% } %>
     </section>
 
-    <section class="v2-panel v2-exec-card">
-      <div class="v2-panel-title">
-        <h2>Poczta</h2>
-        <a href="<%= adminPrefix %>/maile">Maile →</a>
+    <!-- Row 2 Right: Communication & Mail Quota -->
+    <section class="v2-panel v2-exec-card v2-exec-mail-card" aria-labelledby="exec-mail-title">
+      <div class="v2-exec-card-head">
+        <div class="v2-exec-head-left">
+          <span class="v2-exec-card-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'mail' }) %></span>
+          <div>
+            <p class="v2-exec-eyebrow">Komunikacja · Polpo Mail</p>
+            <div class="v2-exec-title-row">
+              <h2 id="exec-mail-title">Poczta</h2>
+              <span class="v2-exec-badge <%= polpo.unread ? 'is-alert' : '' %>"><%= polpo.unread || 0 %></span>
+            </div>
+          </div>
+        </div>
+        <a class="v2-exec-head-link" href="<%= adminPrefix %>/maile">Maile ↗</a>
       </div>
-      <%
-        const pl = mailLocal.polpoLimits || {};
-        const mailLimit = Number(mailLocal.limit) || Number(pl.mailboxDay) || 200;
-        const mailSent = Number(mailLocal.sentToday) || 0;
-        const mailRemaining = mailLocal.remaining != null
-          ? Number(mailLocal.remaining)
-          : Math.max(0, mailLimit - mailSent);
-        const mailNearLimit = mailLimit > 0 && mailRemaining <= Math.max(5, Math.ceil(mailLimit * 0.1));
-      %>
+
       <% if (polpo.needsReadScope) { %>
         <p class="v2-error-note">Token Polpo bez scope „read” — dodaj uprawnienie w Access tokens, żeby zobaczyć nieprzeczytane.</p>
       <% } else if (polpo.error) { %>
         <p class="v2-error-note"><%= polpo.error %></p>
       <% } else { %>
         <div class="v2-exec-mail-stats">
-          <div class="<%= polpo.unread ? 'is-alert' : '' %>"><strong><%= polpo.unread || 0 %></strong><span>nieprzeczytane</span></div>
-          <div><strong><%= mailLocal.pending || 0 %></strong><span>kolejka wysyłki</span></div>
-          <div class="<%= mailLocal.failed ? 'is-alert' : '' %>"><strong><%= mailLocal.failed || 0 %></strong><span>błędy wysyłki</span></div>
+          <div class="<%= polpo.unread ? 'is-alert' : '' %>"><strong><%= polpo.unread || 0 %></strong><span>Nieprzeczytane</span></div>
+          <div><strong><%= mailLocal.pending || 0 %></strong><span>Kolejka wysyłki</span></div>
+          <div class="<%= mailLocal.failed ? 'is-alert' : '' %>"><strong><%= mailLocal.failed || 0 %></strong><span>Błędy wysyłki</span></div>
         </div>
         <% if (polpo.recent && polpo.recent.length) { %>
           <ul class="v2-exec-mail-list">
             <% polpo.recent.forEach(function (msg) { %>
               <li class="<%= msg.unseen ? 'is-unread' : '' %>">
-                <strong><%= msg.subject %></strong>
-                <small><%= msg.from %> · <%= msg.date ? h.formatDateTime(msg.date) : '—' %></small>
+                <i class="v2-exec-mail-dot" aria-hidden="true"></i>
+                <div class="v2-exec-mail-item-body">
+                  <strong><%= msg.subject %></strong>
+                  <small><%= msg.from %> · <%= msg.date ? h.formatDateTime(msg.date) : '—' %></small>
+                </div>
               </li>
             <% }) %>
           </ul>
@@ -125,12 +404,19 @@
           <p class="v2-empty-copy">Brak ostatnich wiadomości z INBOX.</p>
         <% } %>
       <% } %>
-      <div class="v2-mail-quota" aria-label="Limit Polpo skrzynki 24h">
-        <p class="v2-mail-quota-label">Polpo skrzynka · <%= mailLimit %>/24h · <%= mailLocal.usageSourceLabel || 'licznik panelu' %></p>
+
+      <div class="v2-exec-quota" aria-label="Limit Polpo skrzynki 24h">
+        <div class="v2-exec-quota-head">
+          <span>Limit wysyłki 24h · <%= mailLocal.usageSourceLabel || 'licznik panelu' %></span>
+          <strong><%= mailUsage %>%</strong>
+        </div>
+        <div class="cc-quota-bar" role="progressbar" aria-valuenow="<%= mailUsage %>" aria-valuemin="0" aria-valuemax="100" aria-label="Wykorzystanie dziennego limitu wysyłki">
+          <span class="cc-quota-fill <%= mailNearLimit ? 'is-near-limit' : '' %>" data-cc-progress="<%= mailUsage %>" style="--cc-target-width: <%= mailUsage %>%"></span>
+        </div>
         <div class="v2-exec-mail-stats v2-mail-quota-stats">
-          <div><strong><%= mailSent %></strong><span>wysłane</span></div>
-          <div class="<%= mailNearLimit ? 'is-alert' : '' %>"><strong><%= mailRemaining %></strong><span>pozostało</span></div>
-          <div><strong><%= mailLimit %></strong><span>limit 24h</span></div>
+          <div><strong><%= mailSent %></strong><span>Wysłane</span></div>
+          <div class="<%= mailNearLimit ? 'is-alert' : '' %>"><strong><%= mailRemaining %></strong><span>Pozostało</span></div>
+          <div><strong><%= mailLimit %></strong><span>Limit 24h</span></div>
         </div>
         <p class="v2-mail-quota-note">
           Limity Polpo (nowe kontakty): skrzynka <%= pl.mailboxHour || 50 %>/h · <%= pl.mailboxDay || 200 %>/24h · domena <%= pl.domainDay || 1000 %>/24h.
@@ -140,37 +426,75 @@
     </section>
   </div>
 
-  <section class="v2-panel v2-exec-card v2-exec-queues" aria-label="Kolejki operacyjne">
-    <div class="v2-panel-title"><h2>Kolejki operacyjne</h2><span>skróty do pulpitu</span></div>
+  <!-- Operational Shortcuts -->
+  <section class="v2-panel v2-exec-card v2-exec-queues" aria-labelledby="exec-queues-title">
+    <div class="v2-exec-card-head">
+      <div class="v2-exec-head-left">
+        <span class="v2-exec-card-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'home' }) %></span>
+        <div>
+          <p class="v2-exec-eyebrow">Szybkie przejścia · działania dzienne</p>
+          <h2 id="exec-queues-title">Kolejki operacyjne</h2>
+        </div>
+      </div>
+      <span class="v2-exec-badge">4 skróty</span>
+    </div>
     <div class="v2-exec-queue-grid">
       <a href="<%= queues.awaiting ? queues.awaiting.href : '#' %>">
-        <strong>Oczekujące płatności</strong>
-        <span><%= Number(k.awaitingPayments) || 0 %> spraw</span>
+        <span class="v2-exec-queue-icon is-warm" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'clock' }) %></span>
+        <span class="v2-exec-queue-copy">
+          <strong>Oczekujące płatności</strong>
+          <span><%= Number(k.awaitingPayments) || 0 %> <%= h.plural(Number(k.awaitingPayments) || 0, 'sprawa', 'sprawy', 'spraw') %></span>
+        </span>
+        <span class="v2-exec-queue-arrow" aria-hidden="true">→</span>
       </a>
       <a href="<%= queues.shipping ? queues.shipping.href : '#' %>">
-        <strong>Do wysłania</strong>
-        <span><%= Number(k.toShip) || 0 %> zamówień</span>
+        <span class="v2-exec-queue-icon is-brand" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'package' }) %></span>
+        <span class="v2-exec-queue-copy">
+          <strong>Do wysłania</strong>
+          <span><%= Number(k.toShip) || 0 %> <%= h.plural(Number(k.toShip) || 0, 'zamówienie', 'zamówienia', 'zamówień') %></span>
+        </span>
+        <span class="v2-exec-queue-arrow" aria-hidden="true">→</span>
       </a>
       <a href="<%= queues.invoices ? queues.invoices.href : '#' %>">
-        <strong>Faktury do wystawienia</strong>
-        <span><%= Number(k.invoicesDue) || 0 %> pozycji</span>
+        <span class="v2-exec-queue-icon is-brand" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'invoice' }) %></span>
+        <span class="v2-exec-queue-copy">
+          <strong>Faktury do wystawienia</strong>
+          <span><%= Number(k.invoicesDue) || 0 %> <%= h.plural(Number(k.invoicesDue) || 0, 'pozycja', 'pozycje', 'pozycji') %></span>
+        </span>
+        <span class="v2-exec-queue-arrow" aria-hidden="true">→</span>
       </a>
       <a href="<%= queues.pulpit ? queues.pulpit.href : (adminPrefix + '/pulpit') %>">
-        <strong>Pulpit operacyjny</strong>
-        <span>listy do działania</span>
+        <span class="v2-exec-queue-icon is-clear" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'home' }) %></span>
+        <span class="v2-exec-queue-copy">
+          <strong>Pulpit operacyjny</strong>
+          <span>listy do działania</span>
+        </span>
+        <span class="v2-exec-queue-arrow" aria-hidden="true">→</span>
       </a>
     </div>
   </section>
 
   <% if (e.lowStock && e.lowStock.length) { %>
-    <p class="v2-stock-note"><strong>Niski stan:</strong> <%= e.lowStock.map(function (book) { return book.name + ' (' + book.stock_quantity + ')'; }).join(', ') %>.</p>
+    <div class="v2-exec-stock-banner" role="status">
+      <span class="v2-exec-stock-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'alert' }) %></span>
+      <p>
+        <strong>Niski stan książek:</strong>
+        <%= e.lowStock.map(function (book) { return book.name + ' (' + book.stock_quantity + ' szt.)'; }).join(', ') %>.
+      </p>
+      <a href="<%= adminPrefix %>/ksiazki">Książki →</a>
+    </div>
   <% } %>
 
-  <section class="v2-exec-infra" aria-label="Infrastruktura">
+  <!-- Infrastructure Health Strip -->
+  <section class="v2-exec-infra" aria-label="Status infrastruktury">
     <% (e.infra || []).forEach(function (item) { %>
-      <div class="<%= item.ok ? 'is-ok' : 'is-bad' %>">
-        <strong><%= item.name %></strong>
-        <span><%= item.desc %></span>
+      <div class="v2-exec-infra-tile <%= item.ok ? 'is-ok' : 'is-bad' %>">
+        <div class="v2-exec-infra-top">
+          <span class="v2-exec-infra-dot" aria-hidden="true"></span>
+          <strong><%= item.name %></strong>
+          <span class="v2-exec-infra-state"><%= item.ok ? 'Aktywne' : 'Brak' %></span>
+        </div>
+        <span class="v2-exec-infra-desc"><%= item.desc %></span>
       </div>
     <% }) %>
   </section>
@@ -179,27 +503,38 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
 <script>
 (function () {
+  var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var chartData = <%- JSON.stringify({
     revenue: charts.revenue30 || [],
     visits: charts.visits14 || [],
     mix: charts.paymentMix || [],
   }) %>;
 
-  function animateCount(el) {
+  function formatMoneyShort(val) {
+    return new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 0 }).format(val);
+  }
+
+  function animateCount(el, idx) {
     var target = Number(el.getAttribute("data-value") || 0);
     var money = el.getAttribute("data-money") === "1";
-    var duration = 900;
+    if (reducedMotion || target === 0) {
+      el.textContent = money ? formatMoneyShort(target) : String(Math.round(target));
+      return;
+    }
+    var duration = 720;
+    var delay = Math.min(idx * 35, 220);
     var t0 = null;
     function frame(ts) {
       if (!t0) t0 = ts;
-      var p = Math.min(1, (ts - t0) / duration);
+      var elapsed = ts - t0 - delay;
+      if (elapsed < 0) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      var p = Math.min(1, elapsed / duration);
       var eased = 1 - Math.pow(1 - p, 3);
       var value = target * eased;
-      if (money) {
-        el.textContent = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 0 }).format(value);
-      } else {
-        el.textContent = String(Math.round(value));
-      }
+      el.textContent = money ? formatMoneyShort(value) : String(Math.round(value));
       if (p < 1) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
@@ -207,134 +542,241 @@
   document.querySelectorAll("[data-countup]").forEach(animateCount);
 
   if (!window.Chart) return;
-  var ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#1a1a1a";
-  var muted = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim() || "#6b7280";
-  var brand = getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() || "#0f6b5c";
-  var line = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#e5e7eb";
+  var instances = [];
 
-  function lineChart(id, series, color, money) {
-    var canvas = document.getElementById(id);
-    if (!canvas) return;
-    new Chart(canvas, {
-      type: "line",
-      data: {
-        labels: series.map(function (row) { return row.label; }),
-        datasets: [{
-          data: series.map(function (row) { return row.value; }),
-          borderColor: color,
-          backgroundColor: color + "22",
-          fill: true,
-          tension: 0.35,
-          pointRadius: 0,
-          borderWidth: 2,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: money ? {
-            callbacks: {
-              label: function (ctx) {
-                return new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" }).format(ctx.parsed.y || 0);
-              },
-            },
-          } : {},
-        },
-        scales: {
-          x: { ticks: { color: muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
-          y: { ticks: { color: muted }, grid: { color: line }, beginAtZero: true },
-        },
-      },
-    });
+  function destroyCharts() {
+    while (instances.length) {
+      try { instances.pop().destroy(); } catch (e) {}
+    }
   }
 
-  lineChart("execRevenueChart", chartData.revenue, brand, true);
-  lineChart("execVisitsChart", chartData.visits, ink, false);
-
-  var mixCanvas = document.getElementById("execMixChart");
-  if (mixCanvas && chartData.mix.length) {
-    var palette = [brand, "#c45c26", "#2563eb", "#7c3aed", "#64748b", "#16a34a", "#dc2626"];
-    var mixCounts = {
-      id: "execMixCounts",
-      afterDatasetsDraw: function (chart) {
-        var meta = chart.getDatasetMeta(0);
-        if (!meta || !meta.data || !meta.data.length) return;
-        var ctx = chart.ctx;
-        var values = chart.data.datasets[0].data;
-        var hole = meta.data[0];
-        var total = values.reduce(function (sum, value, i) {
-          return chart.getDataVisibility(i) ? sum + (Number(value) || 0) : sum;
-        }, 0);
-        ctx.save();
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = ink;
-        ctx.font = "600 16px " + (getComputedStyle(document.documentElement).getPropertyValue("--mono").trim() || "sans-serif");
-        ctx.fillText(String(total), hole.x, hole.y - 6);
-        ctx.fillStyle = muted;
-        ctx.font = "500 10px sans-serif";
-        ctx.fillText("razem", hole.x, hole.y + 10);
-        ctx.font = "600 11px sans-serif";
-        ctx.fillStyle = "#fff";
-        meta.data.forEach(function (arc, i) {
-          if (!chart.getDataVisibility(i)) return;
-          var value = Number(values[i]) || 0;
-          if (!value) return;
-          if (Math.abs(arc.endAngle - arc.startAngle) < 0.32) return;
-          var mid = (arc.startAngle + arc.endAngle) / 2;
-          var radius = (arc.innerRadius + arc.outerRadius) / 2;
-          ctx.fillText(String(value), arc.x + Math.cos(mid) * radius, arc.y + Math.sin(mid) * radius);
-        });
-        ctx.restore();
-      },
+  function themeTokens() {
+    var cs = getComputedStyle(document.documentElement);
+    return {
+      ink: cs.getPropertyValue("--cc-ink").trim() || cs.getPropertyValue("--ink").trim() || "#0f1724",
+      muted: cs.getPropertyValue("--cc-muted").trim() || cs.getPropertyValue("--muted").trim() || "#516074",
+      faint: cs.getPropertyValue("--cc-faint").trim() || "#7c8a9e",
+      blue: cs.getPropertyValue("--cc-chart-line").trim() || cs.getPropertyValue("--cc-blue").trim() || "#1d5ca0",
+      amber: cs.getPropertyValue("--cc-amber").trim() || "#b47012",
+      emerald: cs.getPropertyValue("--cc-emerald").trim() || "#19784e",
+      crimson: cs.getPropertyValue("--cc-crimson").trim() || "#bf3934",
+      grid: cs.getPropertyValue("--cc-chart-grid").trim() || "rgba(15, 31, 56, 0.075)",
+      surface: cs.getPropertyValue("--cc-surface-solid").trim() || "#ffffff",
+      border: cs.getPropertyValue("--cc-border-strong").trim() || "rgba(15, 31, 56, 0.16)",
+      mono: cs.getPropertyValue("--mono").trim() || "monospace",
+      isDark: document.documentElement.classList.contains("v2-dark"),
     };
-    new Chart(mixCanvas, {
-      type: "doughnut",
-      data: {
-        labels: chartData.mix.map(function (row) { return row.label; }),
-        datasets: [{
-          data: chartData.mix.map(function (row) { return row.count; }),
-          backgroundColor: chartData.mix.map(function (_, i) { return palette[i % palette.length]; }),
-          borderWidth: 0,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            position: "right",
-            labels: {
-              color: muted,
-              boxWidth: 10,
-              font: { size: 11 },
-              generateLabels: function (chart) {
-                var labels = chart.data.labels || [];
-                var values = (chart.data.datasets[0] && chart.data.datasets[0].data) || [];
-                var colors = (chart.data.datasets[0] && chart.data.datasets[0].backgroundColor) || [];
-                return labels.map(function (label, i) {
-                  return {
-                    text: label + " · " + values[i],
-                    fillStyle: colors[i],
-                    strokeStyle: colors[i],
-                    lineWidth: 0,
-                    hidden: !chart.getDataVisibility(i),
-                    index: i,
-                  };
-                });
+  }
+
+  function makeGradient(canvas, colorTop, colorBottom) {
+    var ctx = canvas.getContext("2d");
+    var h = canvas.parentElement ? canvas.parentElement.clientHeight || 200 : 200;
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, colorTop);
+    g.addColorStop(1, colorBottom);
+    return g;
+  }
+
+  function buildCharts(animate) {
+    destroyCharts();
+    var t = themeTokens();
+    var animOpt = (animate && !reducedMotion) ? { duration: 750, easing: "easeOutQuart" } : false;
+
+    function areaChart(id, series, lineColor, fillTop, fillBottom, money) {
+      var canvas = document.getElementById(id);
+      if (!canvas) return;
+      var chart = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels: series.map(function (row) { return row.label; }),
+          datasets: [{
+            data: series.map(function (row) { return row.value; }),
+            borderColor: lineColor,
+            backgroundColor: makeGradient(canvas, fillTop, fillBottom),
+            fill: true,
+            tension: 0.36,
+            pointRadius: 0,
+            pointHoverRadius: 4.5,
+            pointHoverBackgroundColor: lineColor,
+            pointHoverBorderColor: t.surface,
+            pointHoverBorderWidth: 2,
+            borderWidth: 2.2,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: animOpt,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: t.surface,
+              titleColor: t.muted,
+              bodyColor: t.ink,
+              borderColor: t.border,
+              borderWidth: 1,
+              padding: 10,
+              cornerRadius: 10,
+              displayColors: false,
+              callbacks: money ? {
+                label: function (ctx) {
+                  return new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" }).format(ctx.parsed.y || 0);
+                },
+              } : {
+                label: function (ctx) {
+                  var n = Math.round(ctx.parsed.y || 0);
+                  return n + " " + (n === 1 ? "odwiedzina" : (n >= 2 && n <= 4 ? "odwiedziny" : "odwiedzin"));
+                },
               },
             },
-            onClick: function (_evt, item, legend) {
-              legend.chart.toggleDataVisibility(item.index);
-              legend.chart.update();
+          },
+          scales: {
+            x: {
+              ticks: { color: t.faint, maxRotation: 0, autoSkip: true, maxTicksLimit: 8, font: { family: t.mono, size: 10 } },
+              grid: { display: false },
+              border: { display: false },
+            },
+            y: {
+              ticks: { color: t.faint, maxTicksLimit: 5, font: { family: t.mono, size: 10 } },
+              grid: { color: t.grid },
+              border: { display: false },
+              beginAtZero: true,
             },
           },
         },
-        cutout: "62%",
-      },
-      plugins: [mixCounts],
+      });
+      instances.push(chart);
+    }
+
+    areaChart(
+      "execRevenueChart",
+      chartData.revenue,
+      t.blue,
+      t.isDark ? "rgba(99, 164, 235, 0.28)" : "rgba(29, 92, 160, 0.22)",
+      t.isDark ? "rgba(99, 164, 235, 0.0)" : "rgba(29, 92, 160, 0.0)",
+      true
+    );
+
+    areaChart(
+      "execVisitsChart",
+      chartData.visits,
+      t.emerald,
+      t.isDark ? "rgba(82, 199, 142, 0.26)" : "rgba(25, 120, 78, 0.2)",
+      t.isDark ? "rgba(82, 199, 142, 0.0)" : "rgba(25, 120, 78, 0.0)",
+      false
+    );
+
+    var mixCanvas = document.getElementById("execMixChart");
+    if (mixCanvas && chartData.mix.length) {
+      var palette = [t.emerald, t.blue, t.amber, "#7c6ae6", t.faint, t.crimson, "#0ea5e9"];
+      var mixCounts = {
+        id: "execMixCounts",
+        afterDatasetsDraw: function (chart) {
+          var meta = chart.getDatasetMeta(0);
+          if (!meta || !meta.data || !meta.data.length) return;
+          var ctx = chart.ctx;
+          var values = chart.data.datasets[0].data;
+          var hole = meta.data[0];
+          var total = values.reduce(function (sum, value, i) {
+            return chart.getDataVisibility(i) ? sum + (Number(value) || 0) : sum;
+          }, 0);
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = t.ink;
+          ctx.font = "600 18px " + t.mono;
+          ctx.fillText(String(total), hole.x, hole.y - 7);
+          ctx.fillStyle = t.faint;
+          ctx.font = "500 10px sans-serif";
+          ctx.fillText("razem", hole.x, hole.y + 11);
+          ctx.font = "600 11px sans-serif";
+          ctx.fillStyle = "#fff";
+          meta.data.forEach(function (arc, i) {
+            if (!chart.getDataVisibility(i)) return;
+            var value = Number(values[i]) || 0;
+            if (!value) return;
+            if (Math.abs(arc.endAngle - arc.startAngle) < 0.34) return;
+            var mid = (arc.startAngle + arc.endAngle) / 2;
+            var radius = (arc.innerRadius + arc.outerRadius) / 2;
+            ctx.fillText(String(value), arc.x + Math.cos(mid) * radius, arc.y + Math.sin(mid) * radius);
+          });
+          ctx.restore();
+        },
+      };
+      var mixChart = new Chart(mixCanvas, {
+        type: "doughnut",
+        data: {
+          labels: chartData.mix.map(function (row) { return row.label; }),
+          datasets: [{
+            data: chartData.mix.map(function (row) { return row.count; }),
+            backgroundColor: chartData.mix.map(function (_, i) { return palette[i % palette.length]; }),
+            borderColor: t.surface,
+            borderWidth: 2,
+            hoverOffset: 4,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: animOpt,
+          plugins: {
+            tooltip: {
+              backgroundColor: t.surface,
+              titleColor: t.muted,
+              bodyColor: t.ink,
+              borderColor: t.border,
+              borderWidth: 1,
+              padding: 10,
+              cornerRadius: 10,
+            },
+            legend: {
+              position: "right",
+              labels: {
+                color: t.muted,
+                usePointStyle: true,
+                pointStyle: "circle",
+                boxWidth: 8,
+                padding: 10,
+                font: { size: 11.5 },
+                generateLabels: function (chart) {
+                  var labels = chart.data.labels || [];
+                  var values = (chart.data.datasets[0] && chart.data.datasets[0].data) || [];
+                  var colors = (chart.data.datasets[0] && chart.data.datasets[0].backgroundColor) || [];
+                  return labels.map(function (label, i) {
+                    return {
+                      text: label + " · " + values[i],
+                      fillStyle: colors[i],
+                      strokeStyle: colors[i],
+                      lineWidth: 0,
+                      hidden: !chart.getDataVisibility(i),
+                      index: i,
+                    };
+                  });
+                },
+              },
+              onClick: function (_evt, item, legend) {
+                legend.chart.toggleDataVisibility(item.index);
+                legend.chart.update();
+              },
+            },
+          },
+          cutout: "65%",
+        },
+        plugins: [mixCounts],
+      });
+      instances.push(mixChart);
+    }
+  }
+
+  buildCharts(true);
+
+  document.addEventListener("v2:theme-change", function () {
+    requestAnimationFrame(function () { buildCharts(false); });
+  });
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+      requestAnimationFrame(function () { buildCharts(false); });
     });
   }
 })();

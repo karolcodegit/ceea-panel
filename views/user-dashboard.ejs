@@ -14,7 +14,8 @@
       <p class="text-sm sm:text-base text-gray-500 dark:text-slate-400 mt-1">Materiały z kursów, do których masz dostęp</p>
     </div>
 
-    <% const isEmpty = active.length === 0 && archive.length === 0; %>
+    <% const unpaidRegs = typeof unpaid !== 'undefined' && unpaid ? unpaid : []; %>
+    <% const isEmpty = unpaidRegs.length === 0 && active.length === 0 && archive.length === 0; %>
 
     <% if (isEmpty) { %>
       <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700 p-8 sm:p-12 text-center">
@@ -150,6 +151,28 @@
           <% } %>
         </div>
       </div>
+    <% } %>
+
+    <% if (unpaidRegs.length > 0) { %>
+      <section class="space-y-4 mb-8">
+        <h2 class="text-base sm:text-lg font-semibold text-gray-700 dark:text-slate-300">Zgłoszenia oczekujące na płatność</h2>
+        <% unpaidRegs.forEach(function (reg) { %>
+          <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-amber-200 dark:border-amber-500/30 p-4 sm:p-5 flex flex-wrap items-center gap-3">
+            <div class="min-w-0 flex-1">
+              <h3 class="text-sm sm:text-base font-bold text-gray-900 dark:text-white"><%= reg.title %></h3>
+              <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400 mt-0.5">
+                <%= reg.statusLabel %><% if (reg.orderNumber) { %> · nr <%= reg.orderNumber %><% } %><% if (reg.amountLabel) { %> · <%= reg.amountLabel %><% } %>
+              </p>
+            </div>
+            <form method="POST" action="/kursy/<%= reg.id %>/anuluj" onsubmit="return confirm('Anulować to zgłoszenie na kurs? Tej operacji nie można cofnąć w panelu.')">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+              <button type="submit" class="inline-flex items-center px-3.5 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700">
+                Anuluj zgłoszenie
+              </button>
+            </form>
+          </div>
+        <% }) %>
+      </section>
     <% } %>
 
     <%# --- AKTYWNE --- %>

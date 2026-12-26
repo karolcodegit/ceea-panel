@@ -546,7 +546,7 @@
                    if (!p.invoices) actions.push({ label: 'Faktura', onclick: `openInvoiceModal('${String(p.id).replace(/[^0-9a-fA-F-]/g, '')}')` }); // id = UUID, whitelist znaków zamyka wektor XSS
                    else actions.push({ label: 'Pobierz PDF', href: `<%= adminPrefix %>/platnosci/faktura/${p.invoices.id}/pdf` });
                    // Usunięcie z listy uczestników (enrollments + płatność; konto i faktura zostają)
-                   actions.push({
+                   if (<%= !!(locals.adminUser && adminUser.isSuper) %>) actions.push({
                      label: 'Usuń uczestnika', danger: true,
                      formAction: `<%= adminPrefix %>/platnosci/${p.id}/usun-uczestnika`,
                      confirm: `Usunąć ${(p.users ? ((p.users.name || '') + ' ' + (p.users.surname || '')).trim() : '') || 'tego uczestnika'} z listy uczestników kursu „${(p.courses && p.courses.title) || ''}”?\n\nZostaną usunięte: zapis na kurs (enrollments) i rekord płatności.\nZostają: konto użytkownika i faktura.\n\nUczestnik otrzyma mail z potwierdzeniem.${p.status === 'paid' ? '\n\nPłatność jest ZAKSIĘGOWANA — pamiętaj o zwrocie środków!' : ''}`,

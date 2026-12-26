@@ -132,6 +132,7 @@ html.v2-dark .v2-inline-ship select { background: var(--elev); }
 .v2-course-actions a.is-primary { background: var(--brand-soft); color: var(--brand); }
 .v2-status { display: inline-flex; padding: 0.15rem 0.45rem; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 0.62rem; white-space: nowrap; }
 .v2-status.is-ok { background: var(--ok-soft); color: var(--ok); }
+.v2-status.is-alert { background: var(--accent-soft); color: var(--accent); }
 .v2-form-panel { margin-bottom: 1rem; padding: 1.15rem; }
 .v2-form-panel form { margin-top: 0.85rem; }
 .v2-form-panel .v2-profile-head + .v2-detail-form { margin-top: 0; }
@@ -535,6 +536,14 @@ html.v2-dark .v2-course-form select {
 .v2-mail-fields { display: grid; gap: 0.9rem; margin-bottom: 0.8rem; }
 .v2-mail-fields textarea { min-height: 6rem; resize: vertical; }
 .v2-mail-actions { display: flex; gap: 0.6rem; margin-top: 1rem; }
+.v2-mail-activity-head { flex-wrap: wrap; gap: 0.6rem; }
+.v2-mail-activity-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; }
+.v2-mail-retry-form { margin: 0; display: inline-flex; }
+.v2-mail-retry-btn { padding: 0.35rem 0.65rem; font-size: 0.72rem; white-space: nowrap; }
+.v2-mail-retry-eta { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.64rem; white-space: nowrap; }
+.v2-mail-error-msg { display: block; margin-top: 0.2rem; color: var(--accent); font-size: 0.68rem; line-height: 1.35; }
+.v2-mail-action-cell { white-space: nowrap; }
+.v2-notice.is-warn { background: var(--warn-soft, rgba(245, 158, 11, 0.14)); }
 .field-skeleton { height: 3.2rem; border-radius: 9px; background: linear-gradient(90deg, var(--soft), var(--elev), var(--soft)); }
 .v2-preview-modal { position: fixed; inset: 0; z-index: 90; }
 .v2-preview-backdrop { position: absolute; inset: 0; background: rgba(10, 16, 22, 0.45); backdrop-filter: blur(3px); }

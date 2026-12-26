@@ -21,6 +21,25 @@ const requireAuth = (req, res, next) => {
   res.redirect("/");
 };
 
+const getActiveAdmin = (app, email) => {
+  if (!email || !app?.locals?.admins) return null;
+  const normalized = String(email).trim().toLowerCase();
+  const admin = app.locals.admins.get(normalized) || app.locals.admins.get(email);
+  if (!admin || !admin.qrSetup) return null;
+  return admin;
+};
+
+const clearStaleSession = async (res, token) => {
+  try {
+    await adminSessions.deleteSession(token);
+  } catch (err) {
+    console.error("requireAdmin.deleteSession:", err.message || err);
+  }
+  if (typeof res.clearCookie === "function") {
+    res.clearCookie("adminToken", { path: "/" });
+  }
+};
+
 // Wymaga zalogowanego admina; ustawia res.locals.adminUser.
 // Sesja admina żyje w tabeli admin_sessions (hash tokenu) — przetrwa restart.
 const requireAdmin = async (req, res, next) => {
@@ -31,14 +50,16 @@ const requireAdmin = async (req, res, next) => {
   const session = await adminSessions.getSession(token);
 
   if (session) {
-    res.locals.adminUser = req.app.locals.admins.get(session.email) || {
-      email: session.email,
-    };
-    req.admin = res.locals.adminUser;
-    return next();
+    const admin = getActiveAdmin(req.app, session.email);
+    if (admin) {
+      res.locals.adminUser = admin;
+      req.admin = admin;
+      return next();
+    }
+    await clearStaleSession(res, token);
   }
 
-  res.redirect(ADMIN_PREFIX + "/");
+  return res.redirect(ADMIN_PREFIX + "/");
 };
 
 const adminOnly = (req, res, next) => {
@@ -75,7 +96,10 @@ async function destroySession(app, token) {
 async function currentSession(req, app) {
   const token = req.cookies?.adminToken;
   const s = token && (await adminSessions.getSession(token));
-  return s ? { token, ...s } : null;
+  if (!s) return null;
+  const admin = getActiveAdmin(app || req.app, s.email);
+  if (!admin) return null;
+  return { token, ...s, admin };
 }
 
 module.exports = {
@@ -83,6 +107,7 @@ module.exports = {
   setAdminPathFlag,
   requireAuth,
   requireAdmin,
+  getActiveAdmin,
   adminOnly,
   userOnly,
   superOnly,

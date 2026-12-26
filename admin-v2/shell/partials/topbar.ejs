@@ -4,15 +4,46 @@
   </button>
   <%- include('../../shared/components/global-search') %>
   <div class="v2-topbar-utils">
-    <label class="v2-theme-control">
-      <span class="v2-sr-only">Motyw</span>
-      <select data-v2-theme-select aria-label="Motyw interfejsu">
-        <option value="system">System</option>
-        <option value="light">Jasny</option>
-        <option value="dark">Ciemny</option>
-      </select>
-      <%- include('../../shared/components/icon', { name: 'chevron', iconClass: 'v2-topbar-chevron' }) %>
-    </label>
+    <div class="v2-theme" id="v2ThemeMenu" data-v2-theme-menu>
+      <button
+        type="button"
+        class="v2-icon-button v2-theme-button"
+        data-v2-theme-button
+        aria-label="Motyw interfejsu"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        aria-controls="v2ThemeDropdown"
+        title="Motyw interfejsu"
+      >
+        <%- include('../../shared/components/icon', { name: 'sun', iconClass: 'v2-theme-icon v2-theme-icon-light' }) %>
+        <%- include('../../shared/components/icon', { name: 'moon', iconClass: 'v2-theme-icon v2-theme-icon-dark' }) %>
+        <%- include('../../shared/components/icon', { name: 'monitor', iconClass: 'v2-theme-icon v2-theme-icon-system' }) %>
+      </button>
+      <div
+        class="v2-theme-dropdown"
+        id="v2ThemeDropdown"
+        data-v2-theme-dropdown
+        role="menu"
+        aria-label="Motyw interfejsu"
+        hidden
+      >
+        <button type="button" class="v2-theme-option" role="menuitemradio" aria-checked="false" data-v2-theme-option="light">
+          <%- include('../../shared/components/icon', { name: 'sun' }) %>
+          <span>Jasny</span>
+          <%- include('../../shared/components/icon', { name: 'check', iconClass: 'v2-theme-check' }) %>
+        </button>
+        <button type="button" class="v2-theme-option" role="menuitemradio" aria-checked="false" data-v2-theme-option="dark">
+          <%- include('../../shared/components/icon', { name: 'moon' }) %>
+          <span>Ciemny</span>
+          <%- include('../../shared/components/icon', { name: 'check', iconClass: 'v2-theme-check' }) %>
+        </button>
+        <button type="button" class="v2-theme-option" role="menuitemradio" aria-checked="false" data-v2-theme-option="system">
+          <%- include('../../shared/components/icon', { name: 'monitor' }) %>
+          <span>System</span>
+          <%- include('../../shared/components/icon', { name: 'check', iconClass: 'v2-theme-check' }) %>
+        </button>
+      </div>
+    </div>
     <a class="v2-icon-button v2-notification-link" href="<%= adminPrefix %>/powiadomienia" aria-label="Powiadomienia">
       <%- include('../../shared/components/icon', { name: 'bell' }) %>
       <% const unreadCount = Number(locals.unreadNotifications || 0); %>

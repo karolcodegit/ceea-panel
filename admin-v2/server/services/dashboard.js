@@ -257,19 +257,24 @@ async function getDashboard({ supabase, now = new Date(), adminPrefix }) {
     usageNote: null,
     polpoLimits: null,
     recentFailures: [],
+    recentPending: [],
+    recentSent: [],
     polpoUnread: 0,
+    polpoRecent: [],
     polpoConfigured: false,
     polpoNeedsReadScope: false,
     polpoError: null,
   }, async () => {
-    const [pendingResult, failedResult, recentResult, polpo, usage] = await Promise.all([
+    const [pendingResult, failedResult, recentResult, pendingRecentResult, sentRecentResult, polpo, usage] = await Promise.all([
       supabase.from("email_queue").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("email_queue").select("id", { count: "exact", head: true }).eq("status", "failed"),
       supabase.from("email_queue").select("id, recipient_email, subject, error_message, created_at").eq("status", "failed").order("created_at", { ascending: false }).limit(5),
-      polpoMail.getUnreadCount(),
+      supabase.from("email_queue").select("id, recipient_email, subject, created_at").eq("status", "pending").order("created_at", { ascending: false }).limit(3),
+      supabase.from("email_queue").select("id, recipient_email, subject, sent_at, created_at").eq("status", "sent").order("sent_at", { ascending: false, nullsFirst: false }).limit(3),
+      polpoMail.getInboxSnapshot({ limit: 5 }),
       getMailSendUsage({ supabase }),
     ]);
-    [pendingResult, failedResult, recentResult].forEach(assertOk);
+    [pendingResult, failedResult, recentResult, pendingRecentResult, sentRecentResult].forEach(assertOk);
     return {
       pending: pendingResult.count || 0,
       failed: failedResult.count || 0,
@@ -281,7 +286,10 @@ async function getDashboard({ supabase, now = new Date(), adminPrefix }) {
       usageNote: usage.note,
       polpoLimits: usage.polpoLimits || null,
       recentFailures: recentResult.data || [],
+      recentPending: pendingRecentResult.data || [],
+      recentSent: sentRecentResult.data || [],
       polpoUnread: polpo.unread || 0,
+      polpoRecent: polpo.recent || [],
       polpoConfigured: Boolean(polpo.configured),
       polpoNeedsReadScope: Boolean(polpo.needsReadScope),
       polpoError: polpo.error || null,
