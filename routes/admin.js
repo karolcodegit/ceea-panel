@@ -532,6 +532,7 @@ router.use("/", require("./media")); // Galeria z Cloudinary
 router.use("/", require("./serwis").router); //Tryb serwisowy
 router.use("/", require("./pomoc")); //Pytania i odpowiedzi - pomoc
 router.use("/", require("./kontakt")); // Pomoc — kontakt do twórcy panelu
+router.use("/zgloszenia", require("./zgloszenia")); // Zgłoszenia eskalowane z czatu AI
 router.use('/agent', require('./agent'));
 
 
