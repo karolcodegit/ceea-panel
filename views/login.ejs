@@ -3,239 +3,126 @@
   <head>
     <%- include('partials/head') %>
     <title><%= title || 'Panel uczestnika — CEEA' %></title>
-    <style>
-      
-    </style>
   </head>
 
-  <body class="h-screen w-full flex overflow-hidden bg-white dark:bg-slate-950">
-    <!-- LEWA STRONA -->
-    <div
-      class="hidden lg:flex lg:w-1/2 xl:w-5/12 bg-gradient-to-br from-red-600 via-red-700 to-red-900 dark:from-slate-950 dark:via-red-950 dark:to-slate-900 relative items-center justify-center p-12 overflow-hidden"
+  <body class="min-h-screen w-full flex flex-col lg:flex-row bg-[#f4f3ef] dark:bg-[#0a0e13] text-slate-900 dark:text-slate-100">
+    <!-- LEWA STRONA (desktop) -->
+    <aside
+      class="hidden lg:flex lg:w-5/12 xl:w-[44%] bg-[#0c1118] text-slate-100 relative flex-col justify-between p-12 xl:p-16 overflow-hidden border-r border-white/[0.08]"
+      aria-label="Informacje o panelu uczestnika CEEA"
     >
-      <div class="absolute top-8 left-8 z-20">
-        <img
-          src="/images/logo-header.png"
-          alt="CEEA"
-          class="md:h-12 h-8 w-auto brightness-0 invert opacity-90"
-        />
-      </div>
-
-      <!-- dryfujące kropki -->
-      <div class="absolute inset-0 opacity-15 dots-layer"></div>
-
-      <!-- pływające bloby -->
-      <div
-        class="absolute -top-20 -right-20 w-96 h-96 bg-white/5 rounded-full blur-3xl anim-float-a"
-      ></div>
-      <div
-        class="absolute -bottom-20 -left-20 w-72 h-72 bg-white/5 rounded-full blur-3xl anim-float-b"
-      ></div>
-
-      <!-- linia EKG -->
-      <div
-        class="absolute inset-x-0 bottom-14 pointer-events-none"
-        aria-hidden="true"
-      >
-        <svg
-          class="w-full h-40"
-          viewBox="0 0 1200 120"
-          preserveAspectRatio="none"
-          fill="none"
-        >
+      <!-- Subtelna linia EKG (statyczna, bez pętli animacji) -->
+      <div class="absolute inset-x-0 bottom-12 pointer-events-none opacity-[0.14]" aria-hidden="true">
+        <svg class="w-full h-32" viewBox="0 0 1200 120" preserveAspectRatio="none" fill="none">
           <path
-            d="M0 60 H150 L172 50 L186 60 H260 L282 14 L296 100 L308 60 H430 L445 52 L460 60 H620 L642 14 L656 100 L668 60 H790 L805 52 L820 60 H980 L1002 14 L1016 100 L1028 60 H1200"
-            stroke="rgba(255,255,255,0.18)"
-            stroke-width="2"
+            d="M0 60 H150 L172 50 L186 60 H260 L282 18 L296 98 L308 60 H430 L445 52 L460 60 H620 L642 18 L656 98 L668 60 H790 L805 52 L820 60 H980 L1002 18 L1016 98 L1028 60 H1200"
+            stroke="#ef7c73"
+            stroke-width="1.5"
             vector-effect="non-scaling-stroke"
-          />
-          <path
-            class="ecg-pulse"
-            d="M0 60 H150 L172 50 L186 60 H260 L282 14 L296 100 L308 60 H430 L445 52 L460 60 H620 L642 14 L656 100 L668 60 H790 L805 52 L820 60 H980 L1002 14 L1016 100 L1028 60 H1200"
-            stroke="rgba(255,255,255,0.9)"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            vector-effect="non-scaling-stroke"
-            style="filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.7))"
           />
         </svg>
       </div>
 
-      <div class="relative z-10 text-white max-w-md anim-rise">
-        <h1 class="text-5xl font-bold mb-2 leading-tight">
-          Panel<br />
-          <span class="text-red-200">uczestnika</span>
-        </h1>
+      <div class="relative z-10">
+        <img src="/images/logo-header.png" alt="CEEA — European Society of Anaesthesiology and Intensive Care" class="h-9 w-auto opacity-95" />
+      </div>
 
-        <p class="text-red-100 text-lg mb-10 leading-relaxed">
-          Dostęp do materiałów, certyfikatów<br />i zapisów na kursy.
+      <div class="relative z-10 max-w-md my-auto py-12">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-red-400/90 mb-4">
+          CEEA Poznań
+        </p>
+        <h1 class="text-4xl xl:text-[2.75rem] font-bold tracking-tight text-white leading-[1.12] mb-4">
+          Panel uczestnika
+        </h1>
+        <p class="text-slate-400 text-base leading-relaxed mb-10">
+          Materiały kursowe, zamówienia książek i dokumenty w jednym, spokojnym miejscu.
         </p>
 
-        <div class="space-y-3">
-          <div
-            class="flex items-center gap-4 p-4 bg-white/10 backdrop-blur-sm rounded-xl border border-white/10 anim-bob"
-          >
-            <div
-              class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center"
-            >
-              <svg
-                class="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                />
+        <div class="space-y-3 border-t border-white/[0.08] pt-8">
+          <div class="flex items-start gap-3.5">
+            <span class="w-9 h-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center shrink-0 text-red-400" aria-hidden="true">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
               </svg>
-            </div>
+            </span>
             <div>
-              <p class="font-semibold">Materiały kursowe</p>
-              <p class="text-red-200 text-sm">PDF, wideo, prezentacje</p>
+              <p class="text-sm font-semibold text-slate-100">Materiały kursowe</p>
+              <p class="text-xs text-slate-400 mt-0.5">Dokumenty PDF, prezentacje oraz nagrania wideo</p>
             </div>
           </div>
 
-          <div
-            class="flex items-center gap-4 p-4 bg-white/10 backdrop-blur-sm rounded-xl border border-white/10 anim-bob anim-bob-delay"
-          >
-            <div
-              class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center"
-            >
-              <svg
-                class="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
+          <div class="flex items-start gap-3.5">
+            <span class="w-9 h-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center shrink-0 text-red-400" aria-hidden="true">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
               </svg>
-            </div>
+            </span>
             <div>
-              <p class="font-semibold">Certyfikaty</p>
-              <p class="text-red-200 text-sm">Pobierz po ukończeniu kursu</p>
+              <p class="text-sm font-semibold text-slate-100">Zamówienia i śledzenie</p>
+              <p class="text-xs text-slate-400 mt-0.5">Statusy książek i przesyłek InPost w czasie rzeczywistym</p>
             </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <p class="relative z-10 text-xs text-slate-500">
+        © <%= new Date().getFullYear() %> CEEA Poznań
+      </p>
+    </aside>
 
     <!-- PRAWA STRONA -->
-    <div
-      class="w-full lg:w-1/2 xl:w-7/12 flex items-center justify-center relative overflow-hidden bg-gradient-to-br from-red-50 via-white to-blue-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950"
-    >
-      <div class="absolute inset-0 opacity-10 login-dots"></div>
+    <main class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-10 lg:py-12">
+      <div class="w-full max-w-[26rem]">
+        <div class="lg:hidden flex justify-center mb-8">
+          <img src="/images/logo-header-color-black.jpg" alt="CEEA" class="h-8 w-auto dark:hidden mix-blend-multiply" />
+          <img src="/images/logo-header.png" alt="CEEA" class="h-8 w-auto hidden dark:block" />
+        </div>
 
-      <!-- Kolorowe kółka -->
-      <div
-        class="absolute top-10 right-10 w-32 h-32 bg-red-200 dark:bg-red-900 rounded-full blur-3xl opacity-30 anim-float-a"
-      ></div>
-      <div
-        class="absolute bottom-10 left-10 w-32 h-32 bg-blue-200 dark:bg-blue-900 rounded-full blur-3xl opacity-30 anim-float-b"
-      ></div>
-
-      <div class="relative z-10 w-full max-w-md px-6 lg:px-0">
-        <div
-          class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-2xl shadow-gray-200/50 dark:shadow-black/40 p-8 lg:p-10 border border-gray-100 dark:border-slate-700 anim-rise anim-rise-1"
-        >
-          <div class="lg:hidden flex justify-center mb-12">
-            <span class="rounded-md px-2 py-1 inline-flex">
-                <img
-                src="/images/logo-header-color-black.jpg"
-                alt="CEEA Logo"
-                class="h-9 md:h-9 w-auto dark:hidden brightness-0 invert"
-              />
-              <img
-                src="/images/logo-header.png"
-                alt="CEEA Logo"
-                class="h-9 md:h-9 w-auto hidden dark:block"
-              />
-            </span>
-          </div>
-
+        <div class="bg-[#fdfcfa] dark:bg-[#11161d] rounded-2xl border border-stone-200/90 dark:border-white/[0.09] shadow-[0_12px_36px_-14px_rgba(19,26,34,0.12)] dark:shadow-[0_24px_60px_-16px_rgba(0,0,0,0.6)] p-7 sm:p-9">
           <% if (error) { %>
-          <div
-            class="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl flex items-start gap-3"
-          >
-            <svg
-              class="w-5 h-5 text-red-500 dark:text-red-400 mt-0.5 flex-shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
+          <div role="alert" class="mb-6 p-3.5 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/25 rounded-xl flex items-start gap-3">
+            <svg class="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <p class="text-red-700 dark:text-red-300 text-sm"><%= error %></p>
+            <p class="text-red-800 dark:text-red-300 text-sm"><%= error %></p>
           </div>
-          <% } %> <% if (message) { %>
-          <div
-            class="mb-6 p-4 bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30 rounded-xl flex items-start gap-3"
-          >
-            <svg
-              class="w-5 h-5 text-green-500 dark:text-green-400 mt-0.5 flex-shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M5 13l4 4L19 7"
-              />
+          <% } %>
+
+          <% if (message) { %>
+          <div role="status" class="mb-6 p-3.5 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 rounded-xl flex items-start gap-3">
+            <svg class="w-5 h-5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
             </svg>
-            <p class="text-green-700 dark:text-green-300 text-sm">
-              <%= message %>
-            </p>
+            <p class="text-emerald-800 dark:text-emerald-300 text-sm"><%= message %></p>
           </div>
           <% } %>
 
           <!-- WIDOK 1: email -->
           <div id="view-email" class="login-view active">
-            <div class="mb-8 text-center">
-              <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                Zaloguj się
-              </h2>
-              <p class="text-gray-500 dark:text-slate-400 text-sm">
-                Wprowadź email podany przy rejestracji na kurs
+            <div class="mb-7">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-2">Dostęp do konta</p>
+              <h2 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Zaloguj się</h2>
+              <p class="text-slate-500 dark:text-slate-400 text-sm mt-1.5">
+                Wprowadź adres email podany przy rejestracji na kurs.
               </p>
+            </div>
+
+            <div id="email-error" role="alert" class="hidden mb-5 p-3.5 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/25 rounded-xl flex items-start gap-3">
+              <svg class="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <p class="text-red-800 dark:text-red-300 text-sm" id="email-error-text"></p>
             </div>
 
             <form id="form-email" class="space-y-5">
               <div>
-                <label
-                  for="email"
-                  class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2"
-                  >Adres email</label
-                >
+                <label for="email" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-2">
+                  Adres email
+                </label>
                 <div class="relative">
-                  <div
-                    class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"
-                  >
-                    <svg
-                      class="h-5 w-5 text-gray-500 dark:text-slate-400"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"
-                      />
+                  <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none" aria-hidden="true">
+                    <svg class="h-4 w-4 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
                     </svg>
                   </div>
                   <input
@@ -245,7 +132,7 @@
                     autocomplete="username"
                     required
                     placeholder="twoj@email.com"
-                    class="w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-colors text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 bg-gray-50/50 dark:bg-slate-900/60"
+                    class="w-full pl-10 pr-4 py-3 border border-stone-300 dark:border-white/[0.14] rounded-xl focus:ring-2 focus:ring-red-600/25 focus:border-red-600 dark:focus:border-red-400 outline-none transition-colors text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 bg-white dark:bg-[#171e27]"
                   />
                 </div>
               </div>
@@ -253,42 +140,32 @@
               <button
                 type="submit"
                 id="btn-email"
-                class="w-full py-3 px-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-semibold rounded-xl transition-all duration-200 shadow-lg shadow-red-500/30 hover:shadow-red-500/50 hover:-translate-y-0.5 flex items-center justify-center"
+                class="w-full py-3 px-4 bg-[#bd3732] hover:bg-[#a62e29] text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center"
               >
                 <span class="btn-label">Dalej</span>
               </button>
             </form>
 
-            <p
-              class="mt-4 text-center text-sm text-gray-500 dark:text-slate-400"
-            >
+            <p class="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">
               Nie pamiętasz hasła?
               <button
                 type="button"
                 id="btn-reset-email"
-                class="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-semibold"
+                class="text-red-700 dark:text-red-400 hover:underline font-semibold"
               >
                 Wyślij nowe
               </button>
             </p>
 
-            <div
-              class="mt-6 pt-6 border-t border-gray-100 dark:border-slate-700"
-            >
-              <% if (typeof registrationUrl !== 'undefined' && registrationUrl)
-              { %>
-              <p class="text-sm text-gray-500 dark:text-slate-400 text-center">
+            <div class="mt-6 pt-5 border-t border-stone-200/80 dark:border-white/[0.08]">
+              <% if (typeof registrationUrl !== 'undefined' && registrationUrl) { %>
+              <p class="text-sm text-slate-500 dark:text-slate-400 text-center">
                 Nie masz konta?
-                <a
-                  href="<%= registrationUrl %>"
-                  class="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-semibold"
-                  >Zapisz się na kurs</a
-                >
+                <a href="<%= registrationUrl %>" class="text-red-700 dark:text-red-400 hover:underline font-semibold">Zapisz się na kurs</a>
               </p>
               <% } else { %>
-              <p class="text-sm text-gray-400 dark:text-slate-500 text-center">
-                Nie masz konta? Rejestracja będzie dostępna, gdy kurs zostanie
-                aktywowany.
+              <p class="text-xs text-slate-500 dark:text-slate-400 text-center leading-relaxed">
+                Nie masz konta? Rejestracja będzie dostępna po aktywacji kolejnego kursu.
               </p>
               <% } %>
             </div>
@@ -296,67 +173,31 @@
 
           <!-- WIDOK 2: hasło -->
           <div id="view-password" class="login-view">
-            <div class="mb-8 text-center">
-              <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                Wpisz hasło
-              </h2>
-              <p class="text-gray-500 dark:text-slate-400 text-sm">
-                Hasło ustawiłeś przez link, który wysłaliśmy na Twój adres email
+            <div class="mb-7">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-2">Krok 2 z 2</p>
+              <h2 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Wpisz hasło</h2>
+              <p class="text-slate-500 dark:text-slate-400 text-sm mt-1.5">
+                Użyj hasła ustawionego przez link z wiadomości email.
               </p>
             </div>
 
-            <div
-              class="mb-5 flex items-center justify-between gap-3 px-4 py-3 bg-gray-50 dark:bg-slate-700/40 border border-gray-200 dark:border-slate-700 rounded-xl"
-            >
+            <div class="mb-5 flex items-center justify-between gap-3 px-3.5 py-2.5 bg-stone-100/80 dark:bg-[#171e27] border border-stone-200/90 dark:border-white/[0.08] rounded-xl">
               <div class="flex items-center gap-2 min-w-0">
-                <svg
-                  class="h-4 w-4 text-gray-400 dark:text-slate-500 flex-shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"
-                  />
+                <svg class="h-4 w-4 text-slate-400 dark:text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
                 </svg>
-                <span
-                  id="password-email"
-                  class="text-sm text-gray-700 dark:text-slate-200 font-medium truncate"
-                ></span>
+                <span id="password-email" class="text-sm text-slate-800 dark:text-slate-200 font-medium truncate"></span>
               </div>
-              <button
-                type="button"
-                id="btn-change-email"
-                class="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-semibold flex-shrink-0"
-              >
+              <button type="button" id="btn-change-email" class="text-xs text-red-700 dark:text-red-400 hover:underline font-semibold shrink-0">
                 Zmień
               </button>
             </div>
 
-            <div
-              id="login-error"
-              class="hidden mb-5 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl flex items-start gap-3"
-            >
-              <svg
-                class="w-5 h-5 text-red-500 dark:text-red-400 mt-0.5 flex-shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
+            <div id="login-error" role="alert" class="hidden mb-5 p-3.5 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/25 rounded-xl flex items-start gap-3">
+              <svg class="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <p
-                class="text-red-700 dark:text-red-300 text-sm"
-                id="login-error-text"
-              ></p>
+              <p class="text-red-800 dark:text-red-300 text-sm" id="login-error-text"></p>
             </div>
 
             <form id="form-password" class="space-y-5">
@@ -370,27 +211,13 @@
                 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"
               />
               <div>
-                <label
-                  for="password"
-                  class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2"
-                  >Hasło</label
-                >
+                <label for="password" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-2">
+                  Hasło
+                </label>
                 <div class="relative">
-                  <div
-                    class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"
-                  >
-                    <svg
-                      class="h-5 w-5 text-gray-500 dark:text-slate-400"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                      />
+                  <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none" aria-hidden="true">
+                    <svg class="h-4 w-4 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                     </svg>
                   </div>
                   <input
@@ -399,46 +226,21 @@
                     autocomplete="current-password"
                     required
                     placeholder="••••••••"
-                    class="w-full pl-10 pr-12 py-3 border border-gray-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-colors text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 bg-gray-50/50 dark:bg-slate-900/60"
+                    class="w-full pl-10 pr-12 py-3 border border-stone-300 dark:border-white/[0.14] rounded-xl focus:ring-2 focus:ring-red-600/25 focus:border-red-600 dark:focus:border-red-400 outline-none transition-colors text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 bg-white dark:bg-[#171e27]"
                   />
                   <button
                     type="button"
                     id="toggle-password"
-                    class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300"
+                    aria-label="Pokaż hasło"
+                    aria-pressed="false"
+                    class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
                   >
-                    <svg
-                      id="eye-open"
-                      class="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                      />
+                    <svg id="eye-open" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                     </svg>
-                    <svg
-                      id="eye-closed"
-                      class="h-5 w-5 hidden"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"
-                      />
+                    <svg id="eye-closed" class="h-4 w-4 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
                     </svg>
                   </button>
                 </div>
@@ -447,85 +249,45 @@
               <button
                 type="submit"
                 id="btn-login"
-                class="w-full py-3 px-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-semibold rounded-xl transition-all duration-200 shadow-lg shadow-red-500/30 hover:shadow-red-500/50 hover:-translate-y-0.5 flex items-center justify-center"
+                class="w-full py-3 px-4 bg-[#bd3732] hover:bg-[#a62e29] text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center"
               >
                 <span class="btn-label">Zaloguj się</span>
               </button>
             </form>
 
-            <p
-              class="mt-5 text-center text-sm text-gray-500 dark:text-slate-400"
-            >
+            <p class="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">
               Nie pamiętasz hasła?
-              <button
-                type="button"
-                id="btn-reset"
-                class="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-semibold"
-              >
+              <button type="button" id="btn-reset" class="text-red-700 dark:text-red-400 hover:underline font-semibold">
                 Wyślij nowe
               </button>
             </p>
           </div>
 
-          <!-- WIDOK 3: wysłano hasło -->
+          <!-- WIDOK 3: wysłano link -->
           <div id="view-sent" class="login-view">
-            <div class="text-center">
-              <div class="sent-wrap mb-6">
-                <span class="sent-ring"></span>
-                <div class="sent-circle">
-                  <svg
-                    class="sent-envelope w-10 h-10 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                    />
-                  </svg>
-                </div>
-                <span class="sent-badge">
-                  <svg
-                    class="w-4 h-4 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="3"
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                </span>
+            <div class="text-center py-2">
+              <div class="mx-auto mb-5 w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-700 dark:text-emerald-400" aria-hidden="true">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
               </div>
 
-              <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-3">
+              <h2 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mb-2.5">
                 Sprawdź skrzynkę
               </h2>
-              <p
-                class="text-gray-500 dark:text-slate-400 text-sm leading-relaxed mb-2"
-              >
+              <p class="text-slate-600 dark:text-slate-400 text-sm leading-relaxed mb-2">
                 Jeśli adres
-                <strong
-                  id="sent-email"
-                  class="text-gray-800 dark:text-slate-100"
-                ></strong>
+                <strong id="sent-email" class="text-slate-900 dark:text-slate-100 font-semibold"></strong>
                 figuruje w naszej bazie, wysłaliśmy na niego link do ustawienia hasła (ważny 1 godzinę).
               </p>
-              <p class="text-gray-400 dark:text-slate-500 text-xs mb-8">
-                Nie widzisz wiadomości? Sprawdź folder spam lub poczekaj kilka
-                minut.
+              <p class="text-slate-500 dark:text-slate-500 text-xs mb-7">
+                Nie widzisz wiadomości? Sprawdź folder spam lub poczekaj kilka minut.
               </p>
 
               <button
                 type="button"
                 id="btn-back"
-                class="w-full py-3 px-4 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 font-semibold rounded-xl hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors"
+                class="w-full py-3 px-4 border border-stone-300 dark:border-white/[0.14] text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-xl hover:bg-stone-100 dark:hover:bg-white/[0.05] transition-colors"
               >
                 Wróć do logowania
               </button>
@@ -533,83 +295,75 @@
           </div>
         </div>
 
-        <div
-          class="mt-6 flex items-center justify-center gap-6 text-xs text-gray-400 dark:text-slate-500"
-        >
-          <a href="/pomoc" class="hover:text-gray-600 dark:hover:text-slate-300"
-            >Pomoc</a
-          >
-          <span class="text-gray-300 dark:text-slate-600">|</span>
-          <a
-            href="/polityka-prywatnosci"
-            class="hover:text-gray-600 dark:hover:text-slate-300"
-            >Polityka prywatności</a
-          >
-          <span class="text-gray-300 dark:text-slate-600">|</span>
-          <a
-            href="/regulamin"
-            class="hover:text-gray-600 dark:hover:text-slate-300"
-            >Regulamin</a
-          >
-        </div>
+        <nav class="mt-6 flex items-center justify-center gap-5 text-xs text-slate-500 dark:text-slate-400" aria-label="Pomoc i dokumenty">
+          <a href="/pomoc" class="hover:text-slate-900 dark:hover:text-slate-200 transition-colors">Pomoc</a>
+          <span class="text-stone-300 dark:text-slate-700" aria-hidden="true">·</span>
+          <a href="/polityka-prywatnosci" class="hover:text-slate-900 dark:hover:text-slate-200 transition-colors">Polityka prywatności</a>
+          <span class="text-stone-300 dark:text-slate-700" aria-hidden="true">·</span>
+          <a href="/regulamin" class="hover:text-slate-900 dark:hover:text-slate-200 transition-colors">Regulamin</a>
+        </nav>
       </div>
-    </div>
-  </body>
-  <script>
-    (function () {
-      const views = {
-        email: document.getElementById("view-email"),
-        password: document.getElementById("view-password"),
-        sent: document.getElementById("view-sent"),
-      };
-      const emailInput = document.getElementById("email");
-      const passwordInput = document.getElementById("password");
-      let currentEmail = "";
+    </main>
 
-      function show(name) {
-        Object.values(views).forEach((v) => v.classList.remove("active"));
-        views[name].classList.add("active");
-        const focusTarget =
-          name === "password"
-            ? passwordInput
-            : name === "email"
-            ? emailInput
-            : null;
-        if (focusTarget) setTimeout(() => focusTarget.focus(), 350);
-      }
+    <script>
+      (function () {
+        const views = {
+          email: document.getElementById("view-email"),
+          password: document.getElementById("view-password"),
+          sent: document.getElementById("view-sent"),
+        };
+        const emailInput = document.getElementById("email");
+        const passwordInput = document.getElementById("password");
+        const emailErr = document.getElementById("email-error");
+        const emailErrText = document.getElementById("email-error-text");
+        let currentEmail = "";
 
-      function setLoading(btn, loading) {
-        const label = btn.querySelector(".btn-label");
-        btn.disabled = loading;
-        btn.classList.toggle("opacity-80", loading);
-        btn.classList.toggle("cursor-not-allowed", loading);
-        if (loading) {
-          btn.dataset.label = label.textContent;
-          label.innerHTML = '<span class="btn-spinner"></span>';
-        } else {
-          label.textContent = btn.dataset.label;
+        function show(name) {
+          Object.values(views).forEach((v) => v.classList.remove("active"));
+          views[name].classList.add("active");
+          const focusTarget =
+            name === "password"
+              ? passwordInput
+              : name === "email"
+              ? emailInput
+              : null;
+          if (focusTarget) setTimeout(() => focusTarget.focus(), 180);
         }
-      }
 
-      async function postJson(url, body) {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content },
-          body: JSON.stringify(body),
-        });
-        return res.json();
-      }
+        function setLoading(btn, loading) {
+          const label = btn.querySelector(".btn-label");
+          btn.disabled = loading;
+          btn.classList.toggle("opacity-80", loading);
+          btn.classList.toggle("cursor-not-allowed", loading);
+          if (loading) {
+            btn.dataset.label = label.textContent;
+            label.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span>';
+          } else {
+            label.textContent = btn.dataset.label;
+          }
+        }
 
-      function goSent(email) {
-        document.getElementById("sent-email").textContent = email;
-        show("sent");
-      }
+        async function postJson(url, body) {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
+            },
+            body: JSON.stringify(body),
+          });
+          return res.json();
+        }
 
-      // KROK 1: email
-      document
-        .getElementById("form-email")
-        .addEventListener("submit", async (e) => {
+        function goSent(email) {
+          document.getElementById("sent-email").textContent = email;
+          show("sent");
+        }
+
+        // KROK 1: email
+        document.getElementById("form-email").addEventListener("submit", async (e) => {
           e.preventDefault();
+          emailErr.classList.add("hidden");
           const email = emailInput.value.toLowerCase().trim();
           if (!email) return;
           const btn = document.getElementById("btn-email");
@@ -625,16 +379,15 @@
               show("password");
             }
           } catch {
-            alert("Błąd połączenia. Spróbuj ponownie.");
+            emailErrText.textContent = "Błąd połączenia. Spróbuj ponownie.";
+            emailErr.classList.remove("hidden");
           } finally {
             setLoading(btn, false);
           }
         });
 
-      // KROK 2: hasło
-      document
-        .getElementById("form-password")
-        .addEventListener("submit", async (e) => {
+        // KROK 2: hasło
+        document.getElementById("form-password").addEventListener("submit", async (e) => {
           e.preventDefault();
           const btn = document.getElementById("btn-login");
           const errBox = document.getElementById("login-error");
@@ -661,23 +414,14 @@
           }
         });
 
-      // "Wyślij nowe hasło" — ekran hasła
-      document
-        .getElementById("btn-reset")
-        .addEventListener("click", async () => {
+        document.getElementById("btn-reset").addEventListener("click", async () => {
           try {
-            await postJson("/login/sprawdz", {
-              email: currentEmail,
-              reset: true,
-            });
+            await postJson("/login/sprawdz", { email: currentEmail, reset: true });
           } catch {}
           goSent(currentEmail);
         });
 
-      // "Wyślij nowe hasło" — ekran emaila (używa adresu z pola)
-      document
-        .getElementById("btn-reset-email")
-        .addEventListener("click", async () => {
+        document.getElementById("btn-reset-email").addEventListener("click", async () => {
           const email = emailInput.value.toLowerCase().trim();
           if (!email) {
             emailInput.focus();
@@ -690,26 +434,19 @@
           goSent(email);
         });
 
-      document
-        .getElementById("btn-change-email")
-        .addEventListener("click", () => show("email"));
-      document
-        .getElementById("btn-back")
-        .addEventListener("click", () => show("email"));
+        document.getElementById("btn-change-email").addEventListener("click", () => show("email"));
+        document.getElementById("btn-back").addEventListener("click", () => show("email"));
 
-      // Pokaż/ukryj hasło
-      document
-        .getElementById("toggle-password")
-        .addEventListener("click", () => {
+        const toggleBtn = document.getElementById("toggle-password");
+        toggleBtn.addEventListener("click", () => {
           const showPw = passwordInput.type === "password";
           passwordInput.type = showPw ? "text" : "password";
-          document
-            .getElementById("eye-open")
-            .classList.toggle("hidden", showPw);
-          document
-            .getElementById("eye-closed")
-            .classList.toggle("hidden", !showPw);
+          toggleBtn.setAttribute("aria-pressed", String(showPw));
+          toggleBtn.setAttribute("aria-label", showPw ? "Ukryj hasło" : "Pokaż hasło");
+          document.getElementById("eye-open").classList.toggle("hidden", showPw);
+          document.getElementById("eye-closed").classList.toggle("hidden", !showPw);
         });
-    })();
-  </script>
+      })();
+    </script>
+  </body>
 </html>

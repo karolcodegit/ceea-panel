@@ -185,21 +185,27 @@
     mix: charts.paymentMix || [],
   }) %>;
 
+  var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function formatCount(value, money) {
+    if (money) {
+      return new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 0 }).format(value);
+    }
+    return String(Math.round(value));
+  }
   function animateCount(el) {
     var target = Number(el.getAttribute("data-value") || 0);
     var money = el.getAttribute("data-money") === "1";
-    var duration = 900;
+    if (reducedMotion) {
+      el.textContent = formatCount(target, money);
+      return;
+    }
+    var duration = 550;
     var t0 = null;
     function frame(ts) {
       if (!t0) t0 = ts;
       var p = Math.min(1, (ts - t0) / duration);
       var eased = 1 - Math.pow(1 - p, 3);
-      var value = target * eased;
-      if (money) {
-        el.textContent = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 0 }).format(value);
-      } else {
-        el.textContent = String(Math.round(value));
-      }
+      el.textContent = formatCount(target * eased, money);
       if (p < 1) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

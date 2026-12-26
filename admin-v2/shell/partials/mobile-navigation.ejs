@@ -1,8 +1,8 @@
 <nav class="v2-mobile-nav" aria-label="Nawigacja mobilna">
-  <a href="<%= locals.v2HomePath || '/pulpit' %>" class="<%= active === 'home' ? 'is-active' : '' %>"><%- include('../../shared/components/icon', { name: 'home' }) %><span>Pulpit</span></a>
-  <a href="<%= adminPrefix %>/platnosci"><%- include('../../shared/components/icon', { name: 'payments' }) %><span>Płatności</span></a>
-  <a href="<%= adminPrefix %>/maile"><%- include('../../shared/components/icon', { name: 'mail' }) %><span>Maile</span></a>
-  <button type="button" data-v2-drawer-open><%- include('../../shared/components/icon', { name: 'menu' }) %><span>Menu</span></button>
+  <a href="<%= locals.v2HomePath || '/pulpit' %>" class="<%= active === 'home' ? 'is-active' : '' %>" <% if (active === 'home') { %>aria-current="page"<% } %>><%- include('../../shared/components/icon', { name: 'home' }) %><span>Pulpit</span></a>
+  <a href="<%= adminPrefix %>/platnosci" class="<%= active === 'platnosci' || active === 'payments' ? 'is-active' : '' %>" <% if (active === 'platnosci' || active === 'payments') { %>aria-current="page"<% } %>><%- include('../../shared/components/icon', { name: 'payments' }) %><span>Płatności</span></a>
+  <a href="<%= adminPrefix %>/maile" class="<%= active === 'maile' || active === 'mail' ? 'is-active' : '' %>" <% if (active === 'maile' || active === 'mail') { %>aria-current="page"<% } %>><%- include('../../shared/components/icon', { name: 'mail' }) %><span>Maile</span></a>
+  <button type="button" data-v2-drawer-open aria-label="Otwórz pełne menu"><%- include('../../shared/components/icon', { name: 'menu' }) %><span>Menu</span></button>
 </nav>
 
 <div class="v2-drawer-backdrop" data-v2-drawer-backdrop hidden></div>

@@ -4,55 +4,60 @@
   <%- include('partials/head') %>
   <title>Profil — CEEA</title>
 </head>
-<body class="min-h-screen bg-gray-50 dark:bg-slate-900">
+<body class="min-h-screen flex flex-col bg-[#f4f3ef] dark:bg-[#0a0e13] text-slate-900 dark:text-slate-100">
   <%- include('partials/header') %>
   <%- include('partials/user-nav', { nav: 'profil' }) %>
 
-  <main class="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-1">Profil</h1>
-    <p class="text-gray-500 dark:text-gray-400 mb-8">Twoje dane konta</p>
+  <main id="main-content" class="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-6">
+    <header>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-1.5">Konto uczestnika</p>
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Profil</h1>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5">Twoje dane przypisane do rejestracji kursowej.</p>
+    </header>
 
     <%- include('partials/flash', { sent: null, success: sent ? 'Nowe hasło zostało wysłane na Twój adres e-mail.' : null }) %>
 
-
-    <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 overflow-hidden mb-8">
-      <div class="px-5 sm:px-6 py-5 flex items-center gap-4 border-b border-gray-100 dark:border-slate-700">
-        <div class="w-14 h-14 bg-red-100 dark:bg-red-900/40 rounded-full flex items-center justify-center text-red-600 dark:text-red-300 text-xl font-semibold shrink-0">
+    <section class="bg-[#fdfcfa] dark:bg-[#11161d] rounded-2xl border border-stone-200/90 dark:border-white/[0.08] overflow-hidden shadow-[0_1px_2px_rgba(19,26,34,0.04)]" aria-label="Dane konta">
+      <div class="px-5 sm:px-6 py-5 flex items-center gap-4 border-b border-stone-200/80 dark:border-white/[0.08]">
+        <div class="w-12 h-12 bg-red-600/10 dark:bg-red-400/15 border border-red-600/15 dark:border-red-400/20 rounded-full flex items-center justify-center text-red-700 dark:text-red-300 text-lg font-bold shrink-0" aria-hidden="true">
           <%= ((user.name || user.email || '?').charAt(0)).toUpperCase() %>
         </div>
         <div class="min-w-0">
-          <p class="text-lg font-semibold text-gray-900 dark:text-gray-100 truncate"><%= [user.name, user.surname].filter(Boolean).join(' ') || '—' %></p>
-          <p class="text-sm text-gray-500 dark:text-gray-400 break-all"><%= user.email %></p>
+          <p class="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">
+            <%= [user.name, user.surname].filter(Boolean).join(' ') || '—' %>
+          </p>
+          <p class="text-sm text-slate-500 dark:text-slate-400 break-all"><%= user.email %></p>
         </div>
       </div>
-      <dl class="divide-y divide-gray-100 dark:divide-slate-700">
+
+      <dl class="divide-y divide-stone-200/70 dark:divide-white/[0.06]">
         <% const rows = [
           ['Imię', user.name],
           ['Nazwisko', user.surname],
-          ['Email', user.email],
+          ['Adres email', user.email],
           ['Telefon', user.phone],
         ]; %>
         <% rows.forEach(([label, value]) => { %>
-          <div class="px-5 sm:px-6 py-4 grid grid-cols-3 gap-4">
-            <dt class="text-sm text-gray-500 dark:text-gray-400"><%= label %></dt>
-            <dd class="col-span-2 text-sm font-medium text-gray-900 dark:text-gray-100 break-all"><%= value || '—' %></dd>
+          <div class="px-5 sm:px-6 py-4 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
+            <dt class="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400"><%= label %></dt>
+            <dd class="sm:col-span-2 text-sm font-medium text-slate-900 dark:text-slate-100 break-all tabular-nums"><%= value || '—' %></dd>
           </div>
         <% }) %>
       </dl>
-    </div>
+    </section>
 
-    <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 p-5 sm:p-6">
-      <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">Hasło</h2>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
-        Nie pamiętasz hasła? Wygenerujemy nowe i wyślemy je na <span class="font-medium break-all"><%= user.email %></span>.
+    <section class="bg-[#fdfcfa] dark:bg-[#11161d] rounded-2xl border border-stone-200/90 dark:border-white/[0.08] p-5 sm:p-6 shadow-[0_1px_2px_rgba(19,26,34,0.04)]" aria-labelledby="password-heading">
+      <h2 id="password-heading" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white mb-1.5">Zmiana hasła</h2>
+      <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
+        Nie pamiętasz hasła lub chcesz je odświeżyć? Wygenerujemy nowe i wyślemy je na adres <span class="font-medium text-slate-800 dark:text-slate-200 break-words"><%= user.email %></span>.
       </p>
       <form method="POST" action="/profil/reset-hasla">
-  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="px-5 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="px-4 py-2.5 bg-[#bd3732] hover:bg-[#a62e29] text-white rounded-xl transition-colors text-sm font-semibold">
           Wyślij nowe hasło
         </button>
       </form>
-    </div>
+    </section>
   </main>
 
   <%- include('partials/footer') %>

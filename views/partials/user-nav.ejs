@@ -1,28 +1,4 @@
 <%
-
-/* ═══════════════════════════════════════════════════════════════
-    USER NAV — lewe menu panelu uczestnika (kursanta).
-
-    Użycie w widoku (zaraz pod include header):
-      include('partials/user-nav', { nav: 'kursy' })
-
-    Renderuje się TYLKO dla zalogowanego użytkownika (locals.user) —
-    strony publiczne bez usera nie dostaną ani menu, ani offsetu.
-
-    Desktop: stały sidebar w-64 + automatyczny offset treści
-    (body padding-left i #userHeader left — w <style> poniżej).
-    Mobile: wysuwana szuflada (burger #navOpen w header-user.ejs).
-
-    Ikony pochodzą z wspólnego modułu user-icons (getIcon).
-    W server.js wystaw go do widoków (JEDNA LINIA, dopasuj ścieżkę):
-      app.locals.getIcon = require("./utils/user-icons").getIcon;
-
-    Nowa pozycja menu = wpis w _ITEMS. soon: true → wyszarzona
-    pozycja z plakietką „Wkrótce" (bez linku) — do czasu powstania
-    modułu (np. faktury).
-    ═══════════════════════════════════════════════════════════════
-*/
-
 if (locals.user) {
   const _nav = locals.nav || '';
 
@@ -34,11 +10,6 @@ if (locals.user) {
     { key: 'ustawienia', label: 'Ustawienia',  href: '/ustawienia', icon: 'cog' },
   ];
 
-  // Ikony z wspólnego modułu (app.locals.getIcon w server.js).
-  // Moduł zwraca albo pełny <svg>…</svg> (login, settings), albo
-  // same dane ścieżki (book, invoice, user, cog, help, logout).
-  // Pełny svg przepuszczamy jak jest; ścieżkę opakowujemy tutaj.
-  // Fallback: gdyby getIcon nie był wystawiony w app.locals.
   const _FALLBACK = {
     book:    'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
     package: 'M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9',
@@ -52,66 +23,74 @@ if (locals.user) {
   const _hasGetIcon = typeof getIcon === 'function';
   const _svg = (key) => {
     const raw = _hasGetIcon ? (getIcon(key) || '') : (_FALLBACK[key] || '');
-    if (raw.trim().startsWith('<svg')) return raw; // pełny svg z modułu — bez zmian
-    return `<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${raw}"/></svg>`;
+    if (raw.trim().startsWith('<svg')) return raw;
+    return `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="${raw}"/></svg>`;
   };
 %>
 
-<%# ── Offset treści pod stały sidebar (tylko desktop) ── %>
 <style>
   @media (min-width: 1024px) {
-    body { padding-left: 16rem; }
-    #userHeader { left: 16rem; }
+    body { padding-left: 15.5rem; }
+    #userHeader { left: 15.5rem; }
   }
 </style>
 
 <aside
   id="userNav"
-  class="fixed inset-y-0 left-0 z-40 w-64 flex flex-col bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-800 transform -translate-x-full lg:translate-x-0 transition-transform duration-300"
+  aria-label="Nawigacja uczestnika"
+  class="fixed inset-y-0 left-0 z-40 w-[15.5rem] flex flex-col bg-[#fdfcfa] dark:bg-[#0e131a] border-r border-stone-200/80 dark:border-white/[0.08] transform -translate-x-full lg:translate-x-0 transition-transform duration-200"
 >
-  <%# ── Logo CEEA (zamiast karty użytkownika) ── %>
-  <div class="h-16 px-5 flex items-center border-b border-gray-100 dark:border-slate-800 shrink-0">
-    <a href="/kursy" class="flex items-center gap-3 min-w-0" aria-label="CEEA — Panel uczestnika">
-      <span class="bg-white rounded-md px-1.5 py-1 shrink-0 flex items-center">
-        <img src="/images/logo-header-color-black.jpg" alt="CEEA Logo" class="h-6 w-auto" />
-      </span>
+  <div class="h-16 px-5 flex items-center justify-between border-b border-stone-200/80 dark:border-white/[0.08] shrink-0">
+    <a href="/kursy" class="flex items-center min-w-0" aria-label="CEEA — Panel uczestnika">
+      <img src="/images/logo-header-color-black.jpg" alt="CEEA" class="h-6 w-auto dark:hidden mix-blend-multiply" />
+      <img src="/images/logo-header.png" alt="CEEA" class="h-6 w-auto hidden dark:block" />
     </a>
+    <button
+      id="navClose"
+      type="button"
+      class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-stone-200/60 dark:hover:bg-white/[0.06]"
+      aria-label="Zamknij menu"
+    >
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+      </svg>
+    </button>
   </div>
 
-  <%# ── Menu główne ── %>
-  <nav class="flex-1 overflow-y-auto p-3 space-y-1">
+  <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+    <p class="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.11em] text-slate-500 dark:text-slate-500">Panel</p>
     <% _ITEMS.forEach(item => { const _on = _nav === item.key; %>
       <% if (item.soon) { %>
       <span
-        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 dark:text-slate-500 cursor-not-allowed select-none"
+        class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 dark:text-slate-500 cursor-not-allowed select-none"
         title="Moduł w przygotowaniu"
+        aria-disabled="true"
       >
         <%- _svg(item.icon) %>
         <span class="flex-1"><%= item.label %></span>
-        <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-slate-500">Wkrótce</span>
+        <span class="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-stone-200/70 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400">Wkrótce</span>
       </span>
       <% } else { %>
       <a
         href="<%= item.href %>"
-        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors
+        class="relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors
           <%= _on
-            ? 'bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300'
-            : 'text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white' %>"
+            ? 'bg-red-600/[0.08] dark:bg-red-400/[0.12] text-red-700 dark:text-red-300 font-semibold'
+            : 'text-slate-600 dark:text-slate-300 hover:bg-stone-200/60 dark:hover:bg-white/[0.05] hover:text-slate-900 dark:hover:text-white' %>"
         <% if (_on) { %>aria-current="page"<% } %>
       >
+        <% if (_on) { %><span class="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-red-600 dark:bg-red-400" aria-hidden="true"></span><% } %>
         <%- _svg(item.icon) %>
         <span class="flex-1"><%= item.label %></span>
-        <% if (_on) { %><span class="w-1.5 h-1.5 rounded-full bg-red-600 dark:bg-red-400"></span><% } %>
       </a>
       <% } %>
     <% }) %>
   </nav>
 
-  <%# ── Stopka menu ── %>
-  <div class="p-3 border-t border-gray-100 dark:border-slate-800 space-y-1">
+  <div class="p-3 border-t border-stone-200/80 dark:border-white/[0.08] space-y-1">
     <a
       href="/pomoc"
-      class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white transition-colors"
+      class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-stone-200/60 dark:hover:bg-white/[0.05] hover:text-slate-900 dark:hover:text-white transition-colors"
     >
       <%- _svg('help') %>
       <span class="flex-1">Pomoc</span>
@@ -120,7 +99,7 @@ if (locals.user) {
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button
         type="submit"
-        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300 transition-colors"
+        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-red-600/[0.08] dark:hover:bg-red-400/[0.12] hover:text-red-700 dark:hover:text-red-300 transition-colors"
       >
         <%- _svg('logout') %>
         <span class="flex-1 text-left">Wyloguj się</span>
@@ -129,27 +108,37 @@ if (locals.user) {
   </div>
 </aside>
 
-<%# ── Backdrop (mobile) ── %>
-<div id="userNavBackdrop" class="fixed inset-0 z-30 bg-black/40 hidden lg:hidden"></div>
+<div id="userNavBackdrop" class="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-[2px] hidden lg:hidden"></div>
 
 <script>
 (function () {
   var nav = document.getElementById('userNav');
   var backdrop = document.getElementById('userNavBackdrop');
   var btn = document.getElementById('navOpen');
+  var closeBtn = document.getElementById('navClose');
   if (!nav || !backdrop || !btn) return;
   function openNav() {
     nav.classList.remove('-translate-x-full');
     backdrop.classList.remove('hidden');
+    btn.setAttribute('aria-expanded', 'true');
+    if (closeBtn) closeBtn.focus();
   }
   function closeNav() {
     nav.classList.add('-translate-x-full');
     backdrop.classList.add('hidden');
+    btn.setAttribute('aria-expanded', 'false');
   }
   btn.addEventListener('click', function () {
     nav.classList.contains('-translate-x-full') ? openNav() : closeNav();
   });
+  if (closeBtn) closeBtn.addEventListener('click', function () { closeNav(); btn.focus(); });
   backdrop.addEventListener('click', closeNav);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !nav.classList.contains('-translate-x-full')) {
+      closeNav();
+      btn.focus();
+    }
+  });
 })();
 </script>
 

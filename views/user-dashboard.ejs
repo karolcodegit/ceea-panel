@@ -4,28 +4,29 @@
   <%- include('partials/head') %>
   <title><%= title || 'Moje kursy — CEEA' %></title>
 </head>
-<body class="min-h-screen bg-gray-50 dark:bg-slate-900">
+<body class="min-h-screen flex flex-col bg-[#f4f3ef] dark:bg-[#0a0e13] text-slate-900 dark:text-slate-100">
   <%- include('partials/header') %>
   <%- include('partials/user-nav', { nav: 'kursy' }) %>
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-    <div class="mb-5 sm:mb-8">
-      <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Twoje kursy</h1>
-      <p class="text-sm sm:text-base text-gray-500 dark:text-slate-400 mt-1">Materiały z kursów, do których masz dostęp</p>
-    </div>
+  <main id="main-content" class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10">
+    <header class="mb-7 sm:mb-9">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-1.5">Panel uczestnika</p>
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Twoje kursy</h1>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5">Materiały z kursów, do których masz aktywny dostęp.</p>
+    </header>
 
     <% const isEmpty = active.length === 0 && archive.length === 0; %>
 
     <% if (isEmpty) { %>
-      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700 p-8 sm:p-12 text-center">
-        <div class="w-14 h-14 sm:w-16 sm:h-16 bg-gray-100 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
-          <svg class="w-7 h-7 sm:w-8 sm:h-8 text-gray-400 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+      <div class="bg-[#fdfcfa] dark:bg-[#11161d] rounded-2xl border border-stone-200/90 dark:border-white/[0.08] p-9 sm:p-12 text-center">
+        <div class="w-12 h-12 bg-stone-200/70 dark:bg-white/[0.06] rounded-xl flex items-center justify-center mx-auto mb-4 text-slate-500 dark:text-slate-400" aria-hidden="true">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
           </svg>
         </div>
-        <h3 class="text-base sm:text-lg font-medium text-gray-900 dark:text-white mb-2">Brak kursów</h3>
-        <p class="text-sm sm:text-base text-gray-500 dark:text-slate-400 mb-6">Nie masz jeszcze dostępu do żadnego kursu.</p>
-        <a href="https://ceea.org.pl" class="inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium text-sm sm:text-base">
+        <h2 class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white mb-1.5">Brak przypisanych kursów</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 max-w-md mx-auto">Nie masz jeszcze dostępu do żadnego kursu w panelu.</p>
+        <a href="https://ceea.org.pl" class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#bd3732] hover:bg-[#a62e29] text-white rounded-xl transition-colors font-semibold text-sm">
           Zapisz się na kurs
         </a>
       </div>
@@ -54,7 +55,7 @@
         video: 'Film wideo',
         audio: 'Audio',
         txt: 'Plik tekstowy',
-        link: 'Link',
+        link: 'Link zewnętrzny',
         other: 'Plik',
       };
       function fileExtFrom(value) {
@@ -81,89 +82,105 @@
       }
     %>
 
-    <%# --- jedna karta kursu: użyta w obu sekcjach --- %>
     <% const courseCard = (course, isActive) => { %>
-      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700 overflow-hidden">
-        <div class="<%= isActive ? 'bg-gradient-to-r from-red-600 to-red-700' : 'bg-gradient-to-r from-gray-500 to-gray-600' %> px-4 py-4 sm:px-6 sm:py-5">
-          <div class="flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <h2 class="text-base sm:text-xl font-bold text-white leading-snug"><%= course.nameCourse || course.title || 'Kurs CEEA' %></h2>
-              <p class="<%= isActive ? 'text-red-100' : 'text-gray-200' %> text-xs sm:text-sm mt-1"><%= course.dateLabel || course.date %></p>
-            </div>
-            <div class="hidden sm:flex items-center gap-2 px-3 py-1 bg-white/20 rounded-full shrink-0">
-              <span class="w-2 h-2 <%= isActive ? 'bg-green-400' : 'bg-gray-300' %> rounded-full"></span>
-              <span class="text-white text-sm font-medium"><%= isActive ? 'Aktywny' : 'Archiwum' %></span>
-            </div>
+      <article class="bg-[#fdfcfa] dark:bg-[#11161d] rounded-2xl border border-stone-200/90 dark:border-white/[0.08] overflow-hidden shadow-[0_1px_2px_rgba(19,26,34,0.04)]">
+        <div class="px-5 py-5 sm:px-6 border-b border-stone-200/80 dark:border-white/[0.08] flex flex-wrap items-start justify-between gap-3 relative">
+          <span class="absolute left-0 top-0 bottom-0 w-1 <%= isActive ? 'bg-[#bd3732] dark:bg-[#ef7c73]' : 'bg-stone-300 dark:bg-slate-700' %>" aria-hidden="true"></span>
+          <div class="min-w-0 flex-1 pl-1">
+            <h2 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
+              <%= course.nameCourse || course.title || 'Kurs CEEA' %>
+            </h2>
+            <% if (course.dateLabel || course.date) { %>
+              <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 tabular-nums"><%= course.dateLabel || course.date %></p>
+            <% } %>
           </div>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 border
+            <%= isActive
+              ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500/20'
+              : 'bg-stone-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-slate-400 border-stone-300/70 dark:border-white/[0.08]' %>">
+            <span class="w-1.5 h-1.5 rounded-full <%= isActive ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-slate-400 dark:bg-slate-500' %>" aria-hidden="true"></span>
+            <%= isActive ? 'Aktywny' : 'Archiwum' %>
+          </span>
         </div>
 
-        <div class="divide-y divide-gray-100 dark:divide-slate-700/60">
+        <div class="divide-y divide-stone-200/70 dark:divide-white/[0.06]">
           <% if (!course.materials || course.materials.length === 0) { %>
-            <div class="p-5 sm:p-6 text-center text-sm sm:text-base text-gray-500 dark:text-slate-400">Brak materiałów w tym kursie.</div>
+            <div class="px-6 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              Brak materiałów w tym kursie.
+            </div>
           <% } else { %>
             <% course.materials.forEach(mat => { %>
               <%
-              const isCloudinary = mat.url.includes('res.cloudinary.com');
-              const safeName = mat.title.replace(/[^\w\dąćęłńóśźżĄĆĘŁŃÓŚŹŻ-]+/g, '-');
-              const downloadUrl = isCloudinary
-                ? mat.url.replace('/upload/', '/upload/fl_attachment:' + safeName + '/')
-                : mat.url;
-              const href = (mat.type === 'pdf' || mat.type === 'video') ? downloadUrl : mat.url;
-              const fileKind = materialFileKind(mat);
-            %>
-              <div class="flex items-center gap-3 p-3 sm:gap-4 sm:p-4 hover:bg-gray-50 dark:hover:bg-slate-700/40 transition-colors group">
-                <div class="flex-shrink-0">
+                const isCloudinary = mat.url.includes('res.cloudinary.com');
+                const safeName = mat.title.replace(/[^\w\dąćęłńóśźżĄĆĘŁŃÓŚŹŻ-]+/g, '-');
+                const downloadUrl = isCloudinary
+                  ? mat.url.replace('/upload/', '/upload/fl_attachment:' + safeName + '/')
+                  : mat.url;
+                const href = (mat.type === 'pdf' || mat.type === 'video') ? downloadUrl : mat.url;
+                const fileKind = materialFileKind(mat);
+              %>
+              <div class="flex items-center gap-3.5 px-4 py-3.5 sm:px-6 sm:py-4 hover:bg-stone-100/70 dark:hover:bg-white/[0.03] transition-colors group">
+                <div class="shrink-0">
                   <%- include('partials/user-material-icon', { kind: fileKind }) %>
                 </div>
 
                 <div class="flex-1 min-w-0">
-                  <h3 class="text-sm font-semibold text-gray-900 dark:text-slate-100 truncate"><%= mat.title %></h3>
-                  <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                  <h3 class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate"><%= mat.title %></h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     <%= KIND_LABEL[fileKind] || 'Plik' %>
                   </p>
                 </div>
 
-                <a href="<%= href %>" target="_blank" rel="noopener noreferrer"
-                  class="flex-shrink-0 inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-all
-                  <%= mat.type === 'pdf' ? 'bg-red-600 text-white hover:bg-red-700' :
-                    mat.type === 'video' ? 'bg-blue-600 text-white hover:bg-blue-700' :
-                    'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600' %>">
+                <a
+                  href="<%= href %>"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors
+                    <%= mat.type === 'pdf'
+                      ? 'bg-[#bd3732] text-white hover:bg-[#a62e29]'
+                      : mat.type === 'video'
+                        ? 'bg-[#163f6b] dark:bg-[#90c2ef] text-white dark:text-[#0a0e13] hover:opacity-90'
+                        : 'border border-stone-300 dark:border-white/[0.12] bg-white dark:bg-[#171e27] text-slate-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/[0.08]' %>"
+                >
                   <% if (mat.type === 'pdf') { %>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                     </svg>
-                    Pobierz
+                    <span>Pobierz</span>
                   <% } else if (mat.type === 'video') { %>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
                     </svg>
-                    Odtwórz
+                    <span>Odtwórz</span>
                   <% } else { %>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
                     </svg>
-                    Otwórz
+                    <span>Otwórz</span>
                   <% } %>
                 </a>
               </div>
             <% }) %>
           <% } %>
         </div>
-      </div>
+      </article>
     <% } %>
 
-    <%# --- AKTYWNE --- %>
     <% if (active.length > 0) { %>
-      <section class="space-y-6">
+      <section class="space-y-5" aria-label="Aktywne kursy">
         <% active.forEach(course => { %><%- courseCard(course, true) %><% }) %>
       </section>
     <% } %>
 
-    <%# --- ARCHIWUM --- %>
     <% if (archive.length > 0) { %>
-      <h2 class="text-base sm:text-lg font-semibold text-gray-700 dark:text-slate-300 mt-8 sm:mt-12 mb-4">Archiwum</h2>
-      <section class="space-y-6">
-        <% archive.forEach(course => { %><%- courseCard(course, false) %><% }) %>
+      <section class="<%= active.length > 0 ? 'mt-10 sm:mt-12' : '' %>" aria-labelledby="archive-heading">
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="archive-heading" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Archiwum kursów</h2>
+          <span class="text-xs text-slate-500 dark:text-slate-500 tabular-nums"><%= archive.length %></span>
+        </div>
+        <div class="space-y-5">
+          <% archive.forEach(course => { %><%- courseCard(course, false) %><% }) %>
+        </div>
       </section>
     <% } %>
   </main>
