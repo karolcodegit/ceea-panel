@@ -1,0 +1,644 @@
+<%
+  const d = dashboard;
+  const s = d.summary;
+  const b = d.background;
+  const admin = locals.adminUser || {};
+  const displayName = admin.name || admin.email || "Administratorze";
+  const firstName = displayName.split(" ")[0];
+  const nowDate = new Date(d.generatedAt || Date.now());
+  const nowDayStart = new Date(nowDate);
+  nowDayStart.setHours(0, 0, 0, 0);
+
+  function ageInDays(iso) {
+    if (!iso) return 0;
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return 0;
+    dt.setHours(0, 0, 0, 0);
+    return Math.max(0, Math.round((nowDayStart - dt) / 864e5));
+  }
+
+  const payments = [
+    ...d.payments.courses.map(function (p) { return Object.assign({}, p, { kind: "Kurs" }); }),
+    ...d.payments.books.map(function (p) { return Object.assign({}, p, { kind: "Książki" }); }),
+  ].sort(function (a, c) { return new Date(a.createdAt) - new Date(c.createdAt); });
+
+  const mailSent = Number(d.mail.sentToday) || 0;
+  const pl = d.mail.polpoLimits || {};
+  const mailLimit = Number(d.mail.limit) || Number(pl.mailboxDay) || 200;
+  const mailRemaining = d.mail.remaining != null
+    ? Number(d.mail.remaining)
+    : Math.max(0, mailLimit - mailSent);
+  const mailUsage = mailLimit ? Math.min(100, Math.round((mailSent / mailLimit) * 100)) : 0;
+  const mailNearLimit = mailLimit > 0 && mailRemaining <= Math.max(5, Math.ceil(mailLimit * 0.1));
+
+  const unshippedNeedLabel = (d.shipping.items || []).filter(function (o) { return !o.hasShipment; }).length;
+  const visitsSeries = Array.isArray(b.series) ? b.series : [];
+  const visits14Total = visitsSeries.reduce(function (sum, item) { return sum + (Number(item.count) || 0); }, 0);
+  const visits14Peak = visitsSeries.reduce(function (best, item) {
+    const c = Number(item.count) || 0;
+    return c > best.count ? { date: item.date, count: c } : best;
+  }, { date: null, count: 0 });
+
+  const chartPayload = visitsSeries.map(function (item) {
+    const parts = String(item.date || "").split("-");
+    const shortLabel = parts.length === 3 ? Number(parts[2]) + "." + Number(parts[1]) : h.formatDate(item.date);
+    return {
+      date: item.date,
+      label: shortLabel,
+      fullDate: h.formatDate(item.date),
+      count: Number(item.count) || 0,
+    };
+  });
+
+  const mailErrorMode = s.mailNeedsReadScope
+    ? "scope"
+    : (d.mail && d.mail.polpoError && !d.mail.polpoConfigured)
+      ? "unconfigured"
+      : (d.mail && d.mail.polpoError)
+        ? "unavailable"
+        : "ok";
+%>
+
+<section class="cc-root" aria-label="Centrum operacyjne CEEA">
+  <!-- Compact Command Header -->
+  <header class="cc-header cc-reveal" style="--cc-delay: 0ms">
+    <div class="cc-header-main">
+      <div class="cc-header-meta">
+        <span class="cc-date"><%= h.formatLongDate(d.generatedAt) %></span>
+        <span class="cc-sep" aria-hidden="true">·</span>
+        <span class="cc-subtitle">Centrum operacyjne CEEA</span>
+        <span class="cc-status-pill <%= s.total > 0 ? 'is-attention' : 'is-clear' %>">
+          <i aria-hidden="true"></i>
+          <% if (s.total > 0) { %>
+            <%= s.total %> <%= h.plural(s.total, "sprawa wymaga reakcji", "sprawy wymagają reakcji", "spraw wymaga reakcji") %>
+          <% } else { %>
+            Wszystkie sprawy ogarnięte
+          <% } %>
+        </span>
+        <% if (b.activeCourse) { %>
+          <span class="cc-course-chip" title="Aktywny kurs: <%= b.activeCourse.title %>">
+            <i aria-hidden="true"></i>
+            <span><%= b.activeCourse.title %></span>
+          </span>
+        <% } %>
+      </div>
+      <h1 class="cc-greeting">Dzień dobry, <span><%= firstName %></span></h1>
+    </div>
+
+    <div class="cc-header-actions">
+      <div class="cc-header-meta-right">
+        <span class="cc-updated">Aktualizacja: <strong><%= h.formatDateTime(d.generatedAt) %></strong></span>
+        <a class="cc-classic-link" href="<%= adminPrefix %>/pulpit?view=classic">Klasyczny widok</a>
+      </div>
+      <a class="cc-cta" href="<%= adminPrefix %>/platnosci">
+        <span>Otwórz płatności</span>
+        <%- include('../../../shared/components/icon', { name: 'arrow' }) %>
+      </a>
+    </div>
+  </header>
+
+  <!-- Row 1: Four Real-Data KPI Bento Cards -->
+  <div class="cc-kpi-grid" aria-label="Najważniejsze wskaźniki operacyjne">
+    <a class="cc-kpi-card cc-reveal <%= s.pendingPaymentsCount > 0 ? 'is-warm' : 'is-clear' %>" style="--cc-delay: 50ms" href="<%= adminPrefix %>/platnosci/oczekujace">
+      <div class="cc-kpi-top">
+        <span class="cc-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'payments' }) %></span>
+        <span class="cc-kpi-status">
+          <i aria-hidden="true"></i>
+          <%= s.pendingPaymentsCount > 0 ? 'Do weryfikacji' : 'Brak zaległości' %>
+        </span>
+      </div>
+      <div class="cc-kpi-body">
+        <span class="cc-kpi-label">Oczekujące płatności</span>
+        <strong class="cc-kpi-value" data-cc-count="<%= s.pendingPaymentsCount %>"><%= s.pendingPaymentsCount %></strong>
+      </div>
+      <div class="cc-kpi-foot">
+        <span class="cc-kpi-support cc-mono"><%= h.formatMoney(s.pendingPaymentsAmount) %></span>
+        <span class="cc-kpi-detail">
+          <%= d.payments.courses.length %> kurs · <%= d.payments.books.length %> książki
+        </span>
+        <span class="cc-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
+    </a>
+
+    <a class="cc-kpi-card cc-reveal <%= s.toShipCount > 0 ? 'is-brand' : 'is-clear' %>" style="--cc-delay: 95ms" href="<%= adminPrefix %>/platnosci/do-wyslania">
+      <div class="cc-kpi-top">
+        <span class="cc-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'package' }) %></span>
+        <span class="cc-kpi-status">
+          <i aria-hidden="true"></i>
+          <%= s.toShipCount > 0 ? 'Kolejka wysyłki' : 'Wysłane' %>
+        </span>
+      </div>
+      <div class="cc-kpi-body">
+        <span class="cc-kpi-label">Do wysłania</span>
+        <strong class="cc-kpi-value" data-cc-count="<%= s.toShipCount %>"><%= s.toShipCount %></strong>
+      </div>
+      <div class="cc-kpi-foot">
+        <span class="cc-kpi-support">opłacone zamówienia</span>
+        <% if (unshippedNeedLabel > 0) { %>
+          <span class="cc-kpi-detail is-warn-text"><%= unshippedNeedLabel %> bez etykiety</span>
+        <% } %>
+        <span class="cc-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
+    </a>
+
+    <a class="cc-kpi-card cc-reveal <%= s.invoicesCount > 0 ? 'is-brand' : 'is-clear' %>" style="--cc-delay: 140ms" href="<%= adminPrefix %>/faktury/do-wystawienia">
+      <div class="cc-kpi-top">
+        <span class="cc-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'invoice' }) %></span>
+        <span class="cc-kpi-status">
+          <i aria-hidden="true"></i>
+          <%= s.invoicesCount > 0 ? 'Do wystawienia' : 'Komplet' %>
+        </span>
+      </div>
+      <div class="cc-kpi-body">
+        <span class="cc-kpi-label">Faktury do wystawienia</span>
+        <strong class="cc-kpi-value" data-cc-count="<%= s.invoicesCount %>"><%= s.invoicesCount %></strong>
+      </div>
+      <div class="cc-kpi-foot">
+        <span class="cc-kpi-support">uzupełnione dane klientów</span>
+        <span class="cc-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
+    </a>
+
+    <a class="cc-kpi-card cc-reveal <%= mailErrorMode !== 'ok' || s.mailUnread > 0 ? 'is-alert' : 'is-clear' %>" style="--cc-delay: 185ms" href="https://polpomail.com" target="_blank" rel="noopener noreferrer">
+      <div class="cc-kpi-top">
+        <span class="cc-kpi-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'mail' }) %></span>
+        <span class="cc-kpi-status">
+          <i aria-hidden="true"></i>
+          <% if (mailErrorMode !== 'ok') { %>
+            Wymaga uwagi
+          <% } else if (s.mailUnread > 0) { %>
+            Nowe wiadomości
+          <% } else { %>
+            Skrzynka czysta
+          <% } %>
+        </span>
+      </div>
+      <div class="cc-kpi-body">
+        <span class="cc-kpi-label">Nieprzeczytana poczta</span>
+        <% if (mailErrorMode !== 'ok') { %>
+          <strong class="cc-kpi-value is-alert-val">—</strong>
+        <% } else { %>
+          <strong class="cc-kpi-value <%= s.mailUnread ? 'is-alert-val' : '' %>" data-cc-count="<%= s.mailUnread %>"><%= s.mailUnread %></strong>
+        <% } %>
+      </div>
+      <div class="cc-kpi-foot">
+        <span class="cc-kpi-support">
+          <% if (mailErrorMode === 'scope') { %>
+            token bez scope read
+          <% } else if (mailErrorMode === 'unconfigured') { %>
+            brak tokenu Polpo
+          <% } else if (mailErrorMode === 'unavailable') { %>
+            Polpo niedostępne
+          <% } else { %>
+            Polpo Mail · INBOX
+          <% } %>
+        </span>
+        <span class="cc-kpi-arrow" aria-hidden="true">↗</span>
+      </div>
+    </a>
+  </div>
+
+  <!-- Main Bento Grid -->
+  <div class="cc-bento">
+    <!-- Row 2 Left (8 cols): Unpaid Queue -->
+    <section class="cc-card cc-span-8 cc-payments-card cc-reveal" style="--cc-delay: 220ms" aria-labelledby="cc-payments-title">
+      <div class="cc-card-head">
+        <div>
+          <p class="cc-kicker">Kolejka priorytetowa · najstarsze pierwsze</p>
+          <div class="cc-title-row">
+            <h2 id="cc-payments-title">Kto jeszcze nie zapłacił</h2>
+            <span class="cc-badge <%= payments.length ? 'is-warm' : '' %>"><%= payments.length %></span>
+          </div>
+        </div>
+        <a class="cc-head-link" href="<%= adminPrefix %>/platnosci/oczekujace">
+          <span>Oczekujące przelewy</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      <% if (d.payments.error) { %>
+        <p class="cc-alert-box">Nie udało się pobrać płatności. Pozostałe sekcje działają niezależnie.</p>
+      <% } else if (!payments.length) { %>
+        <div class="cc-empty">
+          <span class="cc-empty-icon"><%- include('../../../shared/components/icon', { name: 'check' }) %></span>
+          <div>
+            <strong>Brak oczekujących płatności</strong>
+            <p>Nie ma teraz nikogo, kto czekałby z wpłatą za kurs lub książki.</p>
+          </div>
+        </div>
+      <% } else { %>
+        <div class="cc-payment-list">
+          <% payments.slice(0, 6).forEach(function (payment, index) { %>
+            <%
+              const days = ageInDays(payment.createdAt);
+              const urgencyClass = days >= 3 ? "is-urgent" : days >= 1 ? "is-aging" : "is-fresh";
+              const showOrderRef = payment.orderNumber && String(payment.detail || "").indexOf(String(payment.orderNumber)) === -1;
+            %>
+            <a class="cc-payment-row <%= urgencyClass %>" href="<%= payment.href %>">
+              <span class="cc-row-num"><%= String(index + 1).padStart(2, '0') %></span>
+              <span class="cc-row-avatar" aria-hidden="true"><%= h.initials(payment.name).toUpperCase() %></span>
+              <span class="cc-row-main">
+                <span class="cc-row-name-line">
+                  <strong><%= payment.name %></strong>
+                  <% if (showOrderRef) { %>
+                    <code class="cc-order-ref"><%= payment.orderNumber %></code>
+                  <% } %>
+                </span>
+                <small><%= payment.detail %></small>
+              </span>
+              <span class="cc-row-amount">
+                <strong><%= h.formatMoney(payment.amount) %></strong>
+                <small><%= payment.kind %><%= payment.method ? ' · ' + h.paymentMethod(payment.method) : '' %></small>
+              </span>
+              <span class="cc-age-pill <%= urgencyClass %>" title="Data utworzenia: <%= h.formatDateTime(payment.createdAt) %>">
+                <i aria-hidden="true"></i>
+                <%= h.formatAge(payment.createdAt, d.generatedAt) %>
+              </span>
+              <span class="cc-row-chevron" aria-hidden="true">→</span>
+            </a>
+          <% }) %>
+        </div>
+        <div class="cc-card-footer cc-payments-summary">
+          <div class="cc-payments-breakdown">
+            <span>Kursy: <strong><%= d.payments.courses.length %></strong> · <em class="cc-mono"><%= h.formatMoney(d.payments.coursesAmount) %></em></span>
+            <span>Książki: <strong><%= d.payments.books.length %></strong> · <em class="cc-mono"><%= h.formatMoney(d.payments.booksAmount) %></em></span>
+          </div>
+          <% if (payments.length > 6 || d.payments.coursesTotal + d.payments.booksTotal > 50) { %>
+            <a class="cc-more-link" href="<%= adminPrefix %>/platnosci">Pokaż pozostałe sprawy w module Płatności →</a>
+          <% } else { %>
+            <a class="cc-more-link" href="<%= adminPrefix %>/platnosci">Wszystkie płatności →</a>
+          <% } %>
+        </div>
+      <% } %>
+    </section>
+
+    <!-- Row 2 Right (4 cols): Communication & Mail Quota -->
+    <section class="cc-card cc-span-4 cc-comm-card cc-reveal" style="--cc-delay: 260ms" aria-labelledby="cc-mail-title">
+      <div class="cc-card-head">
+        <div>
+          <p class="cc-kicker">Komunikacja</p>
+          <div class="cc-title-row">
+            <h2 id="cc-mail-title">Poczta</h2>
+            <a class="cc-count-link <%= s.mailUnread ? 'is-alert' : 'is-zero' %>" href="<%= adminPrefix %>/maile" aria-label="Moduł Maile — nieprzeczytane <%= s.mailUnread %>">
+              <%= s.mailUnread %><span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+        <a class="cc-head-link" href="<%= adminPrefix %>/maile">Maile ↗</a>
+      </div>
+
+      <% if (d.mail.polpoNeedsReadScope) { %>
+        <p class="cc-alert-box">Token Polpo nie ma scope „read”. Dodaj uprawnienie read w Settings › Access tokens, żeby zobaczyć nieprzeczytane.</p>
+      <% } else if (d.mail.polpoError) { %>
+        <p class="cc-alert-box"><%= d.mail.polpoError %></p>
+      <% } else if (d.mail.error) { %>
+        <p class="cc-alert-box">Brak danych o poczcie.</p>
+      <% } else { %>
+        <div class="cc-mail-grid">
+          <div class="cc-mail-tile <%= d.mail.polpoUnread ? 'is-alert' : '' %>">
+            <strong data-cc-count="<%= d.mail.polpoUnread %>"><%= d.mail.polpoUnread %></strong>
+            <span>Nieprzeczytane</span>
+          </div>
+          <div class="cc-mail-tile">
+            <strong data-cc-count="<%= d.mail.pending %>"><%= d.mail.pending %></strong>
+            <span>Kolejka wysyłki</span>
+          </div>
+          <div class="cc-mail-tile <%= d.mail.failed ? 'is-alert' : '' %>">
+            <strong data-cc-count="<%= d.mail.failed %>"><%= d.mail.failed %></strong>
+            <span>Błędy</span>
+          </div>
+        </div>
+      <% } %>
+
+      <% if (d.mail.recentFailures && d.mail.recentFailures.length) { %>
+        <a class="cc-mail-failure" href="<%= adminPrefix %>/maile">
+          <strong>Ostatni błąd wysyłki: <%= d.mail.recentFailures[0].recipient_email %></strong>
+          <span><%= d.mail.recentFailures[0].error_message || d.mail.recentFailures[0].subject || 'Sprawdź kolejkę w module Maile' %></span>
+        </a>
+      <% } %>
+
+      <div class="cc-quota-box" aria-label="Limit wysyłki Polpo 24h">
+        <div class="cc-quota-head">
+          <span>Limit wysyłki 24h · <%= d.mail.usageSourceLabel || 'licznik' %></span>
+          <strong class="cc-mono"><%= mailUsage %>%</strong>
+        </div>
+        <div class="cc-quota-bar" role="progressbar" aria-valuenow="<%= mailUsage %>" aria-valuemin="0" aria-valuemax="100" aria-label="Wykorzystanie dziennego limitu wysyłki">
+          <span class="cc-quota-fill <%= mailNearLimit ? 'is-near-limit' : '' %>" data-cc-progress="<%= mailUsage %>" style="--cc-target-width: <%= mailUsage %>%"></span>
+        </div>
+        <div class="cc-quota-stats">
+          <div>
+            <span>Wysłane</span>
+            <strong data-cc-count="<%= mailSent %>"><%= mailSent %></strong>
+          </div>
+          <div class="<%= mailNearLimit ? 'is-alert' : '' %>">
+            <span>Pozostały limit</span>
+            <strong data-cc-count="<%= mailRemaining %>"><%= mailRemaining %></strong>
+          </div>
+          <div>
+            <span>Limit 24h</span>
+            <strong><%= mailLimit %></strong>
+          </div>
+        </div>
+        <p class="cc-quota-note">
+          Limity Polpo: <%= pl.mailboxHour || 50 %>/h · <%= pl.mailboxDay || 200 %>/24h · domena <%= pl.domainDay || 1000 %>/24h.
+          <a href="<%= adminPrefix %>/maile">Szczegóły →</a>
+        </p>
+      </div>
+
+      <% if (d.notifications.items.length) { %>
+        <div class="cc-notif-block">
+          <div class="cc-notif-head">
+            <span>Nieprzeczytane powiadomienia</span>
+            <a href="<%= adminPrefix %>/powiadomienia">Wszystkie (<%= d.notifications.count %>)</a>
+          </div>
+          <div class="cc-notif-list">
+            <% d.notifications.items.slice(0, 2).forEach(function (notification) { %>
+              <a class="cc-notif-item" href="<%= h.notificationHref(notification, adminPrefix) %>">
+                <i aria-hidden="true"></i>
+                <span>
+                  <strong><%= notification.title %></strong>
+                  <small><%= h.formatDateTime(notification.created_at) %></small>
+                </span>
+              </a>
+            <% }) %>
+          </div>
+        </div>
+      <% } %>
+    </section>
+
+    <!-- Row 3 Left (6 cols): Shipping Queue -->
+    <section class="cc-card cc-span-6 cc-queue-card cc-reveal" style="--cc-delay: 300ms" id="do-wyslania" aria-labelledby="cc-shipping-title">
+      <div class="cc-card-head">
+        <div>
+          <p class="cc-kicker">Książki · opłacone zamówienia</p>
+          <div class="cc-title-row">
+            <h2 id="cc-shipping-title">Do wysłania</h2>
+            <a class="cc-count-link <%= s.toShipCount ? '' : 'is-zero' %>" href="<%= adminPrefix %>/platnosci/do-wyslania" aria-label="<%= s.toShipCount %> do wysłania">
+              <%= s.toShipCount %><span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+        <a class="cc-head-link" href="<%= adminPrefix %>/platnosci/do-wyslania">Kolejka wysyłek ↗</a>
+      </div>
+
+      <% if (d.shipping.error) { %>
+        <p class="cc-alert-box">Nie udało się pobrać zamówień.</p>
+      <% } else if (!d.shipping.items.length) { %>
+        <div class="cc-empty is-compact">
+          <span class="cc-empty-icon"><%- include('../../../shared/components/icon', { name: 'check' }) %></span>
+          <div>
+            <strong>Wszystkie opłacone zamówienia są wysłane</strong>
+            <p>Brak paczek oczekujących na nadanie.</p>
+          </div>
+        </div>
+      <% } else { %>
+        <div class="cc-compact-rows">
+          <% d.shipping.items.slice(0, 4).forEach(function (order) { %>
+            <a class="cc-compact-row" href="<%= order.href %>">
+              <span class="cc-compact-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'package' }) %></span>
+              <span class="cc-compact-main">
+                <strong><%= order.name %></strong>
+                <small><%= order.detail %></small>
+              </span>
+              <span class="cc-state-pill <%= order.hasShipment ? 'is-ready' : 'is-warn' %>">
+                <%= order.shipmentState %>
+              </span>
+            </a>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+
+    <!-- Row 3 Right (6 cols): Invoices Queue -->
+    <section class="cc-card cc-span-6 cc-queue-card cc-reveal" style="--cc-delay: 340ms" id="faktury" aria-labelledby="cc-invoices-title">
+      <div class="cc-card-head">
+        <div>
+          <p class="cc-kicker">Dokumenty · wnioski o fakturę</p>
+          <div class="cc-title-row">
+            <h2 id="cc-invoices-title">Do faktury</h2>
+            <a class="cc-count-link <%= s.invoicesCount ? '' : 'is-zero' %>" href="<%= adminPrefix %>/faktury/do-wystawienia" aria-label="<%= s.invoicesCount %> faktur do wystawienia">
+              <%= s.invoicesCount %><span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+        <a class="cc-head-link" href="<%= adminPrefix %>/faktury/do-wystawienia">Moduł faktur ↗</a>
+      </div>
+
+      <% if (d.invoices.error) { %>
+        <p class="cc-alert-box">Nie udało się pobrać faktur.</p>
+      <% } else if (!d.invoices.items.length) { %>
+        <div class="cc-empty is-compact">
+          <span class="cc-empty-icon"><%- include('../../../shared/components/icon', { name: 'check' }) %></span>
+          <div>
+            <strong>Brak faktur do wystawienia</strong>
+            <p>Nie ma klientów oczekujących na wystawienie dokumentu.</p>
+          </div>
+        </div>
+      <% } else { %>
+        <div class="cc-compact-rows">
+          <% d.invoices.items.slice(0, 4).forEach(function (invoice) { %>
+            <a class="cc-compact-row" href="<%= invoice.href %>">
+              <span class="cc-compact-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'invoice' }) %></span>
+              <span class="cc-compact-main">
+                <strong><%= invoice.name %></strong>
+                <small><%= invoice.detail %></small>
+              </span>
+              <span class="cc-compact-money"><%= h.formatMoney(invoice.amount) %></span>
+            </a>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+
+    <!-- Row 4 Left (8 cols): Analytics & Background Context -->
+    <section class="cc-card cc-span-8 cc-analytics-card cc-reveal" style="--cc-delay: 380ms" aria-labelledby="cc-analytics-title">
+      <div class="cc-card-head">
+        <div>
+          <p class="cc-kicker">Analityka · dane rzeczywiste</p>
+          <h2 id="cc-analytics-title">Liczby w tle i ruch na stronie</h2>
+        </div>
+        <% if (locals.adminUser && adminUser.isSuper) { %>
+          <a class="cc-head-link" href="<%= adminPrefix %>/pulpit-legacy">Pulpit ownerski ↗</a>
+        <% } %>
+      </div>
+
+      <% if (b.error) { %>
+        <p class="cc-alert-box">Nie udało się pobrać podsumowania analitycznego.</p>
+      <% } else { %>
+        <div class="cc-bg-metrics">
+          <div class="cc-bg-metric">
+            <span>Zapisy na aktywny kurs</span>
+            <strong data-cc-count="<%= b.enrollments %>"><%= b.enrollments %></strong>
+          </div>
+          <div class="cc-bg-metric">
+            <span>Użytkownicy</span>
+            <strong data-cc-count="<%= b.users %>"><%= b.users %></strong>
+          </div>
+          <div class="cc-bg-metric is-warm-accent">
+            <span>Opłacone kursy · 30 dni</span>
+            <strong data-cc-money="<%= Number(b.revenue30) || 0 %>"><%= h.formatMoney(b.revenue30) %></strong>
+          </div>
+          <div class="cc-bg-metric">
+            <span>Odwiedziny · dziś / 30 dni</span>
+            <strong><span data-cc-count="<%= b.visitsToday %>"><%= b.visitsToday %></span> <small>/ <%= b.visits30 %></small></strong>
+          </div>
+        </div>
+
+        <div class="cc-chart-panel">
+          <div class="cc-chart-head">
+            <div>
+              <span class="cc-chart-title">Odwiedziny strony · ostatnie 14 dni</span>
+              <% if (visits14Peak.date && visits14Peak.count > 0) { %>
+                <span class="cc-chart-sub">Szczyt: <strong class="cc-amber-text"><%= visits14Peak.count %></strong> (<%= h.formatDate(visits14Peak.date) %>)</span>
+              <% } %>
+            </div>
+            <div class="cc-chart-total">
+              <span>Suma 14 dni</span>
+              <strong data-cc-count="<%= visits14Total %>"><%= visits14Total %></strong>
+            </div>
+          </div>
+
+          <div
+            class="cc-chart-stage"
+            data-cc-visits-chart
+            data-series='<%- JSON.stringify(chartPayload) %>'
+            role="img"
+            aria-label="Wykres odwiedzin strony z ostatnich 14 dni — suma <%= visits14Total %> odwiedzin"
+          >
+            <svg class="cc-chart-svg" viewBox="0 0 680 230" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="cc-chart-tooltip" hidden>
+              <span class="cc-tt-date"></span>
+              <strong class="cc-tt-val"></strong>
+            </div>
+          </div>
+
+          <div class="cc-chart-foot">
+            <div>
+              <span>Średnia / dzień (14d)</span>
+              <strong class="cc-mono"><%= visitsSeries.length ? Math.round(visits14Total / visitsSeries.length) : 0 %></strong>
+            </div>
+            <div>
+              <span>Odwiedziny dziś</span>
+              <strong class="cc-mono"><%= b.visitsToday %></strong>
+            </div>
+            <div>
+              <span>Suma 30 dni</span>
+              <strong class="cc-mono"><%= b.visits30 %></strong>
+            </div>
+          </div>
+        </div>
+
+        <% if (locals.ga4 && ga4.configured) { %>
+          <div class="cc-ga4-panel">
+            <div class="cc-ga4-head">
+              <span>Google Analytics · 30 dni</span>
+              <a href="https://analytics.google.com/" target="_blank" rel="noopener noreferrer">Raport GA4 ↗</a>
+            </div>
+            <div class="cc-ga4-metrics">
+              <div><span>Nowi użytkownicy</span><strong><%= ga4.newUsers30 %></strong></div>
+              <div><span>Sesje</span><strong><%= ga4.sessions30 %></strong></div>
+              <div><span>Śr. czas</span><strong><%= ga4.avgEngagementSec %> s</strong></div>
+            </div>
+            <% if (ga4.sources && ga4.sources.length) { %>
+              <div class="cc-ga4-sources">
+                <% ga4.sources.slice(0, 4).forEach(function (source) { %>
+                  <div><span><%= source.name %></span><strong><%= source.count %></strong></div>
+                <% }) %>
+              </div>
+            <% } %>
+          </div>
+        <% } %>
+
+        <% if (b.lowStock && b.lowStock.length) { %>
+          <div class="cc-stock-banner">
+            <span class="cc-stock-icon" aria-hidden="true"><%- include('../../../shared/components/icon', { name: 'alert' }) %></span>
+            <p>
+              <strong>Niski stan książek:</strong>
+              <%= b.lowStock.map(function (book) { return book.name + ' (' + book.stock_quantity + ' szt.)'; }).join(', ') %>.
+            </p>
+            <a href="<%= adminPrefix %>/ksiazki">Książki →</a>
+          </div>
+        <% } %>
+      <% } %>
+    </section>
+
+    <!-- Row 4 Right (4 cols): Team Recent Logins + System Activity -->
+    <div class="cc-span-4 cc-right-stack">
+      <section class="cc-card cc-team-card cc-reveal" style="--cc-delay: 420ms" aria-labelledby="cc-team-title">
+        <div class="cc-card-head">
+          <div>
+            <p class="cc-kicker">Ostatnie logowania</p>
+            <div class="cc-title-row">
+              <h2 id="cc-team-title">Zespół</h2>
+              <a class="cc-count-link <%= d.team.error ? 'is-zero' : '' %>" href="<%= adminPrefix %>/admini" aria-label="Lista administratorów">
+                <%= d.team.error ? 0 : d.team.admins.length %><span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <% if (d.team.error) { %>
+          <p class="cc-alert-box">Nie udało się pobrać zespołu.</p>
+        <% } else { %>
+          <div class="cc-team-list">
+            <% d.team.admins.forEach(function (member) { %>
+              <% const memberName = member.name || member.email; %>
+              <div class="cc-team-row">
+                <% if (member.avatar_url) { %>
+                  <img class="cc-team-avatar-img" src="<%= member.avatar_url %>" alt="" />
+                <% } else { %>
+                  <span class="cc-team-avatar" aria-hidden="true"><%= h.initials(memberName).toUpperCase() %></span>
+                <% } %>
+                <div class="cc-team-info">
+                  <strong>
+                    <%= memberName %>
+                    <% if (member.email === admin.email) { %><em class="cc-you-tag">Ty</em><% } %>
+                  </strong>
+                  <small>
+                    <% if (member.position) { %><%= member.position %> · <% } %>
+                    <%= member.last_login ? h.formatAge(member.last_login, d.generatedAt) : 'jeszcze nie logował się' %>
+                  </small>
+                </div>
+                <% if (member.activeSessions > 0) { %>
+                  <span class="cc-session-dot is-active" title="Aktywna sesja (<%= member.activeSessions %>)" aria-label="Aktywna sesja"></span>
+                <% } else { %>
+                  <span class="cc-session-dot" title="Brak aktywnej sesji" aria-label="Brak aktywnej sesji"></span>
+                <% } %>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+      </section>
+
+      <section class="cc-card cc-activity-card cc-reveal" style="--cc-delay: 460ms" aria-labelledby="cc-activity-title">
+        <div class="cc-card-head">
+          <div>
+            <p class="cc-kicker">Zapisy · wpłaty · zamówienia</p>
+            <h2 id="cc-activity-title">Aktywność systemu</h2>
+          </div>
+        </div>
+
+        <% if (d.activity.error) { %>
+          <p class="cc-alert-box">Nie udało się pobrać aktywności.</p>
+        <% } else if (!d.activity.items.length) { %>
+          <p class="cc-mini-empty">Nie ma jeszcze zdarzeń do pokazania.</p>
+        <% } else { %>
+          <ol class="cc-timeline">
+            <% d.activity.items.slice(0, 6).forEach(function (item) { %>
+              <li class="cc-timeline-item is-<%= item.type || 'event' %>">
+                <span class="cc-timeline-node" aria-hidden="true"></span>
+                <a class="cc-timeline-body" href="<%= item.href %>">
+                  <div class="cc-timeline-top">
+                    <strong><%= item.title %></strong>
+                    <time><%= h.formatDate(item.date) %></time>
+                  </div>
+                  <span><%= item.detail %></span>
+                </a>
+              </li>
+            <% }) %>
+          </ol>
+        <% } %>
+      </section>
+    </div>
+  </div>
+</section>

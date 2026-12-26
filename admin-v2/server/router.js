@@ -105,11 +105,14 @@ async function renderDashboard(req, res) {
     }),
     require("../../services/ga4").getDashboardStats().catch(() => ({ configured: false })),
   ]);
+  const isClassic = req.query.view === "classic" || req.query.preview === "classic";
   renderStage(req, res, {
     active: "home",
     pageTitle: "Pulpit",
-    stagePartial: "features/home/views/stage",
-    extras: { dashboard, ga4 },
+    stagePartial: isClassic
+      ? "features/home/views/stage"
+      : "features/home/views/command-center",
+    extras: { dashboard, ga4, commandCenterMode: !isClassic },
   });
 }
 
