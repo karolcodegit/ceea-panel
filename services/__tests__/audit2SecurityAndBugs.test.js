@@ -53,8 +53,11 @@ test("SEC-08, SEC-10, SEC-11, SEC-12: user auth ilike escaping, session regenera
   assert.match(src, /req\.session\.regenerate/);
   assert.match(src, /issuePasswordReset\(user\)/);
   assert.doesNotMatch(src, /sendPasswordEmail\(user\.email, raw\)/);
-  // /login/sprawdz must not leak no-password branch
-  assert.doesNotMatch(src, /status:\s*["']sent["'][\s\S]*if\s*\(!user\.password_hash\)/);
+  // First login without a password still sends the setup link; accounts that
+  // already have a password get a reset mail only when reset=true.
+  assert.match(src, /const needsSetup = !user\.password_hash/);
+  assert.match(src, /if \(!needsSetup && !reset\) return password\(\)/);
+  assert.doesNotMatch(src, /if\s*\(!reset\)\s*return password\(\)/);
   // RODO export includes book_orders (INF-02)
   assert.match(src, /\{ user, enrollments, payments, book_orders \}/);
   // book_orders has no paid_at column; selecting it silently empties the export

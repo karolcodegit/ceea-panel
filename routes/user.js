@@ -527,13 +527,13 @@ router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
   const email = normalizeEmail(req.body.email);
   const reset = req.body.reset === true;
 
-  // SEC-12: nigdy nie ujawniaj istnienia konta (ani braku hasła) w kroku 1
-  // i nie wysyłaj maili resetujących bez jawnej akcji reset=true.
+  // Nieznany / bez konta: ten sam ekran hasła co przy istniejącym haśle.
+  // Pusty hash przy zapisie/płatności: setup (status sent) + link mailem.
+  // Reset maila dla konta z hasłem tylko przy jawnej akcji reset=true.
   const password = () => res.json({ status: "password" });
   const sent = () => res.json({ status: "sent" });
 
   if (!email) return reset ? sent() : password();
-  if (!reset) return password();
 
   try {
     const { data: user, error: userErr } = await supabase
@@ -543,16 +543,19 @@ router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
       .maybeSingle();
 
     if (userErr) console.error("sprawdz/users:", userErr);
-    if (!user || normalizeEmail(user.email) !== email) return sent();
+    if (!user || normalizeEmail(user.email) !== email) return reset ? sent() : password();
 
     const canSet = await participantCanSetPassword(user.id);
-    if (!canSet) return sent();
+    if (!canSet) return reset ? sent() : password();
+
+    const needsSetup = !user.password_hash;
+    if (!needsSetup && !reset) return password();
 
     await issuePasswordReset(user);
     return sent();
   } catch (err) {
     console.error("sprawdz:", err);
-    return sent();
+    return reset ? sent() : password();
   }
 });
 
