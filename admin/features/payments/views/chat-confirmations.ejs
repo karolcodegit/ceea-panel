@@ -1,0 +1,31 @@
+<% if (typeof chatConfirmations !== 'undefined' && chatConfirmations.length) { %>
+  <section class="adm-panel adm-detail-card">
+    <h2>Potwierdzenia przelewu z czatu</h2>
+    <% const chatStates = { pending: 'Do sprawdzenia', approved: 'Zatwierdzone', rejected: 'Odrzucone', noted: 'Prośba o wysyłkę' }; %>
+    <% chatConfirmations.forEach(function (row) { const checks = row.analysis || {}; %>
+      <div class="adm-chat-confirmation">
+        <p>
+          <span class="adm-status <%= row.status === 'approved' ? 'is-ok' : (row.status === 'pending' ? 'is-alert' : '') %>"><%= chatStates[row.status] || row.status %></span>
+          <span class="adm-muted"><%= h.formatDateTime(row.created_at) %></span>
+        </p>
+        <% if (row.kind === 'confirmation') { %>
+          <% if (row.confirmation_text) { %>
+            <pre class="adm-chat-confirmation-text"><%= row.confirmation_text %></pre>
+            <p class="adm-muted">Kwota: <%= checks.amountMatches ? 'zgodna' : (checks.amount ? 'inna niż w zamówieniu' : 'nie znaleziono') %> · Numer zamówienia: <%= checks.orderNumber ? 'zgodny' : 'nie znaleziono' %></p>
+          <% } %>
+          <% if (row.file_type) { %><a class="adm-button" href="<%= modulePrefix %>/platnosci/potwierdzenia/<%= row.id %>/plik">Pobierz plik</a><% } %>
+          <% if (row.status === 'pending') { %>
+            <p class="adm-muted">Sprawdź wpłatę na koncie. Aby zatwierdzić, użyj „Zaksięguj wpłatę” u góry strony.</p>
+            <% if (adminUser && adminUser.isSuper) { %>
+              <form method="POST" action="<%= modulePrefix %>/platnosci/potwierdzenia/<%= row.id %>/odrzuc" data-confirm="Odrzucić to potwierdzenie? Klient będzie mógł wysłać nowe.">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <button class="adm-button" type="submit">Odrzuć potwierdzenie</button>
+              </form>
+            <% } %>
+          <% } %>
+          <% if (describeChatEmails(row.emails)) { %><p class="adm-muted">Przypomnienia: <%= describeChatEmails(row.emails) %></p><% } %>
+        <% } %>
+      </div>
+    <% }) %>
+  </section>
+<% } %>

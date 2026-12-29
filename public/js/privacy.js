@@ -36,3 +36,9 @@ document.querySelectorAll('a[href^="#"]').forEach(anchor => {
     }
   });
 });
+
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-print-page]')) {
+    window.print();
+  }
+});

@@ -60,8 +60,8 @@ async function syncPaymentNotifications(supabase, { since = SYNC_SINCE, force = 
     const { data: existing, error: notifError } = await supabase
       .from("notifications")
       .select("id, type, body, link, created_at")
-      .gte("created_at", since)
-      .limit(500);
+      .eq("type", "payment")
+      .gte("created_at", since);
     if (notifError) throw notifError;
 
     const missing = rows.filter((payment) => !alreadyNotified(payment, existing));

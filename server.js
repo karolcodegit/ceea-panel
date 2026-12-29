@@ -1,4 +1,5 @@
 require("dotenv").config({ path: ".env" });
+const crypto = require("crypto");
 const express = require("express");
 const path = require("path");
 const session = require("express-session");
@@ -21,7 +22,7 @@ const EmailQueue = require("./services/emailQueue");
 const maintenanceGate = require("./middleware/maintenance");
 const { siteCors } = require("./middleware/siteCors");
 const { flagsEndpoint } = require("./routes/serwis");
-const { createAdminV2AssetsRouter } = require("./admin-v2/server/assets");
+const { createAdminAssetsRouter } = require("./admin/server/assets");
 
 // H4 / C1: fail-fast outside development when security-critical env is missing.
 (function assertSecurityEnv() {
@@ -39,6 +40,26 @@ const { createAdminV2AssetsRouter } = require("./admin-v2/server/assets");
     );
     process.exit(1);
   }
+  const internalSecret = String(process.env.BOOK_ORDER_INTERNAL_SECRET || "").trim();
+  if (internalSecret && internalSecret.length < 32) {
+    console.error(
+      "❌ BOOK_ORDER_INTERNAL_SECRET is too short (min 32 chars). Refusing to start."
+    );
+    process.exit(1);
+  }
+  if (process.env.NODE_ENV === "production" && !internalSecret) {
+    console.error(
+      "❌ BOOK_ORDER_INTERNAL_SECRET is required in production (min 32 chars, separate from CEEA_ADMIN_KEY)."
+    );
+    process.exit(1);
+  }
+  const webhookSecret = String(process.env.AGENT_WEBHOOK_SECRET || "").trim();
+  if (webhookSecret && webhookSecret.length < 32) {
+    console.error(
+      "❌ AGENT_WEBHOOK_SECRET is too short (min 32 chars). Refusing to start."
+    );
+    process.exit(1);
+  }
 })();
 
 // ===== EXPRESS =====
@@ -48,9 +69,16 @@ app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
 // ===== NAGŁÓWKI BEZPIECZEŃSTWA (helmet) =====
-// H3: Tailwind jest lokalnym buildem (/css/style.css) — usunięto CDN z CSP.
-// Residual: 'unsafe-inline' w scriptSrc / scriptSrcAttr / styleSrc nadal potrzebne
-// przez inline <script> i onclick/onsubmit w widokach EJS (pełne usunięcie = nonce + refactor UI).
+// H3 / SEC-16: Tailwind jest lokalnym buildem (/css/style.css) — usunięto CDN z CSP.
+// Skrypty inline działają wyłącznie z per-request nonce (bez 'unsafe-inline');
+// inline event handlers (onclick/onsubmit/onchange) usunięte -> scriptSrcAttr: ['none'].
+// styleSrc celowo zachowuje 'unsafe-inline' (dynamiczne style Quill, Chart.js, CookieScript
+// oraz atrybuty style="" w widokach EJS — usunięcie złamałoby UI).
+app.use((req, res, next) => {
+  res.locals.cspNonce = crypto.randomBytes(16).toString("base64");
+  next();
+});
+
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -59,7 +87,7 @@ app.use(
 
         scriptSrc: [
           "'self'",
-          "'unsafe-inline'",
+          (_req, res) => `'nonce-${res.locals.cspNonce}'`,
           "https://cdn.jsdelivr.net",
           "https://cdn.quilljs.com",
           "https://widget.cloudinary.com",
@@ -67,8 +95,7 @@ app.use(
           "https://cdn.cookie-script.com",
         ],
 
-        // Panel używa inline'owych onclick/onsubmit.
-        scriptSrcAttr: ["'unsafe-inline'"],
+        scriptSrcAttr: ["'none'"],
 
         styleSrc: [
           "'self'",
@@ -153,26 +180,28 @@ app.locals.parcelSizeLabel = parcelSizeLabels.parcelSizeLabel;
 app.locals.parcelSizeOptions = parcelSizeLabels.PARCEL_SIZE_OPTIONS;
 app.locals.parcelSizeHelp = parcelSizeLabels.PARCEL_SIZE_HELP;
 app.locals.parcelSizeLabelMap = parcelSizeLabels.parcelSizeLabelMap();
+app.locals.safeJson = require("./admin/server/view-helpers").safeJson;
 
 const emailQueue = new EmailQueue(supabase);
 app.set("emailQueue", emailQueue);
 
 // ===== CORS dla publicznego czatu AI (widget ceea-chat.js z ceea.org.pl) =====
-// Tylko wąska lista originów; preflight (OPTIONS) odpowiadamy tutaj, przed
-// routerami panelu — inaczej łapałby je ich notFoundHandler.
+// Tylko wąska lista originów; localhost wyłącznie poza NODE_ENV=production.
 const CHAT_ORIGINS = new Set([
   "https://ceea.org.pl",
   "https://www.ceea.org.pl",
-  "http://localhost:8000",
-  "http://localhost:9000",
+  ...(process.env.NODE_ENV === "production"
+    ? []
+    : ["http://localhost:8000", "http://localhost:9000"]),
 ]);
 app.use(`${ADMIN_PREFIX}/agent`, (req, res, next) => {
   const origin = req.get("origin");
   if (origin && CHAT_ORIGINS.has(origin)) {
     res.set("Access-Control-Allow-Origin", origin);
     res.set("Vary", "Origin");
-    res.set("Access-Control-Allow-Headers", "Content-Type");
+    res.set("Access-Control-Allow-Headers", "Content-Type, X-Chat-Session");
     res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.set("Cross-Origin-Resource-Policy", "cross-origin");
   }
   if (req.method === "OPTIONS") return res.status(204).end();
   next();
@@ -180,20 +209,27 @@ app.use(`${ADMIN_PREFIX}/agent`, (req, res, next) => {
 
 // ===== ROUTERY =====
 app.use("/api/auth", authRoutes);
-// Admin-v2 under ADMIN_PREFIX (before legacy), so root stays the user panel.
-app.use("/v2/assets", createAdminV2AssetsRouter());
+// Main admin panel under ADMIN_PREFIX; root stays the participant panel.
+app.use("/admin-assets", createAdminAssetsRouter());
 app.use("/v2", (req, res) => {
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
   const target = req.path === "/" ? `${ADMIN_PREFIX}/pulpit` : `${ADMIN_PREFIX}${req.url}`;
   res.redirect(target);
 });
-app.use(ADMIN_PREFIX, require("./routes/admin-v2"));
 app.use(ADMIN_PREFIX, adminRoutes);
-app.use(ADMIN_PREFIX, require("./admin-v2/server/router").notFoundHandler);
-// Internal: Cloud Run / silent Tpay → auto InPost shipment (x-admin-key)
-const platnosciRoutes = require("./routes/platnosci");
+// Internal: Cloud Run / silent Tpay → auto InPost shipment (x-internal-secret / x-admin-key)
+const { ensureShipmentHandler } = require("./services/bookOrderOps");
+const ensureShipmentLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests" },
+});
 app.post(
   "/api/internal/book-orders/ensure-shipment",
-  platnosciRoutes.ensureShipmentHandler
+  ensureShipmentLimiter,
+  ensureShipmentHandler
 );
 // Public Gatsby endpoints (ceea.org.pl) — CORS + CORP override for cross-origin fetch/beacon
 const flagsLimiter = rateLimit({

@@ -1,0 +1,53 @@
+<section class="adm-module" aria-label="Administratorzy">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Konta · 2FA</p><h1>Administratorzy</h1><p>Zarządzanie kontami i konfiguracją 2FA.</p></div>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+  <% if (locals.warning) { %>
+    <p class="adm-notice is-warn"><%= warning %></p>
+    <p class="adm-notice"><code style="word-break:break-all"><%= setupLinkOnce %></code></p>
+  <% } %>
+
+  <section class="adm-panel adm-form-panel">
+    <h2>Dodaj administratora</h2>
+    <form method="POST" action="<%= modulePrefix %>/admini" class="adm-inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="email" name="email" placeholder="Email administratora" required />
+      <input type="text" name="name" placeholder="Imię i nazwisko" />
+      <button type="submit" class="adm-button adm-button-primary">Dodaj i wyślij link 2FA</button>
+    </form>
+  </section>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Konta</h2><span><%= admins.length %> kont</span></div>
+    <div class="adm-table-wrap"><table>
+      <thead><tr><th>Administrator</th><th>2FA</th><th>Ostatnie logowanie</th><th>Status</th><th>Akcje</th></tr></thead>
+      <tbody>
+        <% admins.forEach(function (admin) { %>
+          <tr>
+            <td><strong><%= admin.name || admin.email %></strong><small><%= admin.email %></small></td>
+            <td><span class="adm-status <%= admin.qr_setup ? 'is-ok' : '' %>"><%= admin.qr_setup ? 'skonfigurowane' : 'oczekuje' %></span></td>
+            <td><%= admin.last_login ? h.formatDateTime(admin.last_login) : '—' %></td>
+            <td><%= admin.email === currentEmail ? 'Ty' : (admin.is_super ? 'Super admin' : 'Admin') %></td>
+            <td>
+              <div class="adm-sponsor-actions">
+                <form method="POST" action="<%= modulePrefix %>/admini/<%= admin.email %>/reset-2fa" data-confirm="Zresetować 2FA dla tego konta?">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <button type="submit" class="adm-button">Reset 2FA</button>
+                </form>
+                <% if (admin.email !== currentEmail) { %>
+                  <form method="POST" action="<%= modulePrefix %>/admini/<%= admin.email %>/usun" data-confirm="Usunąć tego administratora?">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <button type="submit" class="adm-button is-danger">Usuń</button>
+                  </form>
+                <% } %>
+              </div>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table></div>
+  </section>
+</section>

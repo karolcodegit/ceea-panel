@@ -555,7 +555,7 @@
       </div>
     </div>
   </body>
-  <script>
+  <script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
     (function () {
       const views = {
         email: document.getElementById("view-email"),

@@ -1,0 +1,118 @@
+<section class="adm-module" aria-label="Płatności">
+  <% const exportQuery = new URLSearchParams(query).toString(); %>
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Kursy · książki · faktury</p><h1>Płatności</h1><p>Statusy wpłat, wysyłki i dokumenty w jednym miejscu.</p></div>
+    <div class="adm-export-actions">
+      <a class="adm-button" href="<%= modulePrefix %>/platnosci/export.csv<%= exportQuery ? '?' + exportQuery : '' %>">CSV</a>
+      <a class="adm-button" href="<%= modulePrefix %>/platnosci/export.json<%= exportQuery ? '?' + exportQuery : '' %>">JSON</a>
+      <button type="button" class="adm-button" id="exportXlsx">Excel (.xlsx)</button>
+    </div>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <div class="adm-summary-strip">
+    <div><span>Oczekujące sprawy</span><strong><%= summary.awaiting %></strong></div>
+    <div><span>Przychód z opłaconych</span><strong><%= h.formatMoney(summary.paidRevenue) %></strong></div>
+    <div><span>Płatności kursowe</span><strong><%= summary.paymentsCount %></strong></div>
+    <div><span>Zamówienia książek</span><strong><%= summary.ordersCount %></strong></div>
+  </div>
+
+  <form class="adm-filter-bar" method="GET" action="<%= modulePrefix %>/platnosci">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Osoba, email lub numer zamówienia" />
+    <select name="type" aria-label="Rodzaj">
+      <% [['all','Wszystko'],['courses','Kursy'],['books','Książki']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.type || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <select name="status" aria-label="Status">
+      <% [['all','Wszystkie statusy'],['paid','Opłacone'],['awaiting_transfer','Oczekuje na przelew'],['awaiting_payment','Oczekuje online'],['new','Nowe'],['shipped','Wysłane'],['completed','Zrealizowane'],['canceled','Anulowane']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.status || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <select name="courseId" aria-label="Kurs">
+      <option value="">Wszystkie kursy</option>
+      <% courses.forEach(function (course) { %><option value="<%= course.course_id %>" <%= String(query.courseId || '') === String(course.course_id) ? 'selected' : '' %>><%= course.title %></option><% }) %>
+    </select>
+    <button class="adm-button adm-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <% if (query.type !== 'books') { %>
+    <section class="adm-panel adm-table-panel">
+      <div class="adm-panel-title"><h2>Płatności kursowe</h2><span><%= payments.length %> pozycji</span></div>
+      <% if (!payments.length) { %><p class="adm-empty-copy">Brak płatności dla wybranych filtrów.</p><% } else { %>
+        <div class="adm-table-wrap"><table>
+          <thead><tr><th>Uczestnik</th><th>Kurs</th><th>Kwota</th><th>Status</th><th>Data</th><th></th></tr></thead>
+          <tbody>
+            <% payments.forEach(function (payment) { %>
+              <tr>
+                <td><strong><%= [payment.users?.name, payment.users?.surname].filter(Boolean).join(' ') || payment.users?.email || '—' %></strong><small><%= payment.order_number || '' %></small></td>
+                <td><%= payment.courses?.title || '—' %></td>
+                <td><%= h.formatMoney(payment.amount) %></td>
+                <td><span class="adm-status <%= payment.status === 'paid' ? 'is-ok' : (payment.status === 'canceled' ? 'is-alert' : '') %>"><%= h.paymentStatus(payment.status) %></span><% if (payment.invoices) { %><small>Faktura</small><% } %></td>
+                <td><%= h.formatDate(payment.created_at) %></td>
+                <td><a class="adm-table-link" href="<%= modulePrefix %>/platnosci/kursy/<%= payment.id %>">Otwórz →</a></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table></div>
+      <% } %>
+    </section>
+
+  <% } %>
+
+  <% if (query.type !== 'courses') { %>
+    <section class="adm-panel adm-table-panel">
+      <div class="adm-panel-title"><h2>Zamówienia książek</h2><span><%= orders.length %> pozycji</span></div>
+      <% if (!orders.length) { %><p class="adm-empty-copy">Brak zamówień dla wybranych filtrów.</p><% } else { %>
+        <div class="adm-table-wrap"><table>
+          <thead><tr><th>Klient</th><th>Zamówienie</th><th>Kwota</th><th>Status</th><th>Wysyłka</th><th></th></tr></thead>
+          <tbody>
+            <% orders.forEach(function (order) { %>
+              <tr>
+                <td><strong><%= [order.name, order.surname].filter(Boolean).join(' ') || order.email %></strong><small><%= order.email %></small></td>
+                <td><%= order.order_number || order.id %></td>
+                <td><%= h.formatMoney(order.amount) %></td>
+                <td><span class="adm-status <%= order.status === 'paid' ? 'is-ok' : (order.status === 'canceled' ? 'is-alert' : '') %>"><%= h.paymentStatus(order.status) %></span></td>
+                <td><%= order.inpost_status || (order.tracking_number ? 'Przesyłka' : '—') %></td>
+                <td><a class="adm-table-link" href="<%= modulePrefix %>/platnosci/ksiazki/<%= order.id %>">Otwórz →</a></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table></div>
+      <% } %>
+    </section>
+  <% } %>
+</section>
+
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  document.getElementById('exportXlsx').addEventListener('click', async function () {
+    const button = this;
+    button.disabled = true;
+    const original = button.textContent;
+    button.textContent = 'Generowanie…';
+    try {
+      if (!window.XLSX) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+          script.integrity = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
+          script.crossOrigin = 'anonymous';
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      const response = await fetch('<%= modulePrefix %>/platnosci/export.json' + location.search);
+      const data = await response.json();
+      const rows = data.rows || [];
+      const headers = (data.columns && data.columns.length) ? data.columns : (rows.length ? Object.keys(rows[0]) : ['Typ', 'Numer zamówienia']);
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows.map((row) => headers.map((key) => row[key] ?? ''))]);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Płatności');
+      XLSX.writeFile(workbook, 'platnosci.xlsx');
+    } catch (error) {
+      alert('Nie udało się wygenerować eksportu: ' + error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = original;
+    }
+  });
+</script>

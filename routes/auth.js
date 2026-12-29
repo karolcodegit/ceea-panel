@@ -27,6 +27,91 @@ router.get(["/verify", "/verify-setup", "/start", "/wyloguj"], authGetNotFound);
 const supabase = require("../config/supabase");
 const adminsService = require("../services/admins");
 const adminSessions = require("../services/adminSessions");
+const { recordAuditEvent, isMissingSchemaError } = require("../services/auditLog");
+const { asyncHandler } = require("../utils/asyncHandler");
+
+const TOTP_STEP_SECONDS = 30;
+// In-process fast-path + fallback cache when admin_users.last_totp_step migration is not yet applied.
+const lastTotpStepByEmail = new Map();
+let totpColumnFallbackWarned = false;
+
+function computeVerifiedTotpStep(admin, rawToken) {
+  if (!admin || !admin.secret || typeof rawToken !== "string") return null;
+  const cleanToken = rawToken.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(cleanToken)) return null;
+
+  const delta = speakeasy.totp.verifyDelta({
+    secret: admin.secret,
+    encoding: "base32",
+    token: cleanToken,
+    window: 1,
+    step: TOTP_STEP_SECONDS,
+  });
+  if (!delta || typeof delta.delta !== "number") return null;
+
+  const currentStep = Math.floor(Date.now() / (TOTP_STEP_SECONDS * 1000));
+  return currentStep + delta.delta;
+}
+
+function verifyTotpWithReplayProtection(admin, rawToken) {
+  const usedStep = computeVerifiedTotpStep(admin, rawToken);
+  if (usedStep === null) return false;
+  const lastStep = lastTotpStepByEmail.get(admin.email);
+  if (typeof lastStep === "number" && usedStep <= lastStep) {
+    return false;
+  }
+  lastTotpStepByEmail.set(admin.email, usedStep);
+  return true;
+}
+
+// INF-01: Cross-instance TOTP replay protection via atomic conditional UPDATE on admin_users.last_totp_step.
+// Falls back to in-memory lastTotpStepByEmail only when the column migration has not been applied yet.
+async function verifyTotpWithSharedReplayProtection(admin, rawToken, supabaseClient = supabase) {
+  const usedStep = computeVerifiedTotpStep(admin, rawToken);
+  if (usedStep === null) return false;
+
+  const localLastStep = lastTotpStepByEmail.get(admin.email);
+  if (typeof localLastStep === "number" && usedStep <= localLastStep) {
+    return false;
+  }
+
+  if (supabaseClient && typeof supabaseClient.from === "function") {
+    try {
+      const { data, error } = await supabaseClient
+        .from("admin_users")
+        .update({ last_totp_step: usedStep })
+        .eq("email", admin.email)
+        .or(`last_totp_step.is.null,last_totp_step.lt.${usedStep}`)
+        .select("email");
+
+      if (!error) {
+        if (!Array.isArray(data) || data.length === 0) {
+          return false;
+        }
+        lastTotpStepByEmail.set(admin.email, usedStep);
+        return true;
+      }
+
+      if (isMissingSchemaError(error)) {
+        if (!totpColumnFallbackWarned) {
+          totpColumnFallbackWarned = true;
+          console.warn(
+            "[auth] Kolumna admin_users.last_totp_step nie istnieje — fallback do pamięci procesu. Zastosuj supabase/migrations/20261227_03_shared_runtime_state.sql."
+          );
+        }
+      } else {
+        console.error("[auth] Błąd zapisu last_totp_step (fail-closed):", error.message || error);
+        return false;
+      }
+    } catch (err) {
+      console.error("[auth] Wyjątek zapisu last_totp_step (fail-closed):", err.message || err);
+      return false;
+    }
+  }
+
+  lastTotpStepByEmail.set(admin.email, usedStep);
+  return true;
+}
 
 async function persistAdmin(admin) {
   const { error } = await supabase
@@ -72,10 +157,10 @@ async function issueAdminSession(req, res, admin) {
 //   c) admin bez 2FA, ale bez ważnego tokenu konfiguracji.
 // Dzięki temu endpoint nie zdradza, kto jest administratorem (brak enumeracji),
 // a kod QR (sekret TOTP) trafia wyłącznie do posiadacza jednorazowego linku z maila.
-router.post("/start", loginLimiter, async (req, res) => {
-  const { email, setupToken } = req.body;
-  const admins = req.app.locals.admins;
-  const admin = admins.get((email || "").trim().toLowerCase());
+router.post("/start", loginLimiter, asyncHandler(async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const setupToken = typeof req.body?.setupToken === "string" ? req.body.setupToken : "";
+  const admin = email ? await adminsService.refreshAdminByEmail(email, req.app) : null;
 
   const VERIFY_RESPONSE = { step: "verify", message: "Wpisz kod z aplikacji" };
 
@@ -103,32 +188,48 @@ router.post("/start", loginLimiter, async (req, res) => {
   }
 
   res.json(VERIFY_RESPONSE);
-});
+}));
 
 // KROK 2a: Potwierdź QR (pierwszy raz)
 // Token konfiguracji wymagany PONOWNIE — to on, a nie sam email, uprawnia do setupu.
-router.post("/verify-setup", loginLimiter, async (req, res) => {
-  const { email, token, setupToken } = req.body;
-  const admins = req.app.locals.admins;
-  const admin = admins.get((email || "").trim().toLowerCase());
+router.post("/verify-setup", loginLimiter, asyncHandler(async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  const setupToken = typeof req.body?.setupToken === "string" ? req.body.setupToken : "";
+  const admin = email ? await adminsService.refreshAdminByEmail(email, req.app) : null;
 
-  if (!admin || admin.qrSetup) {
+  if (!admin || admin.qrSetup || !token) {
     return res.status(400).json({ error: "Nieprawidłowe dane" });
   }
   if (!adminsService.verifySetupToken(admin, setupToken)) {
+    await recordAuditEvent({
+      req,
+      actorEmail: admin.email,
+      action: "admin.login_setup",
+      targetType: "admin_user",
+      targetId: admin.email,
+      status: "failure",
+      metadata: { reason: "invalid_setup_token" },
+    });
     return res
       .status(400)
       .json({ error: "Link konfiguracyjny jest nieprawidłowy lub wygasł. Poproś super administratora o nowy." });
   }
 
-  const verified = speakeasy.totp.verify({
-    secret: admin.secret,
-    encoding: "base32",
-    token: String(token).replace(/\s/g, ""),
-    window: 1,
-  });
+  const verified = await verifyTotpWithSharedReplayProtection(admin, token);
 
-  if (!verified) return res.status(400).json({ error: "Nieprawidłowy kod" });
+  if (!verified) {
+    await recordAuditEvent({
+      req,
+      actorEmail: admin.email,
+      action: "admin.login_setup",
+      targetType: "admin_user",
+      targetId: admin.email,
+      status: "failure",
+      metadata: { reason: "invalid_totp" },
+    });
+    return res.status(400).json({ error: "Nieprawidłowy kod" });
+  }
 
   admin.qrSetup = true;
   await persistAdmin(admin);
@@ -139,55 +240,99 @@ router.post("/verify-setup", loginLimiter, async (req, res) => {
   // ← ostatnie logowanie (pierwsze — po aktywacji QR)
   await touchLastLogin(admin.email);
 
+  await recordAuditEvent({
+    req,
+    actorEmail: admin.email,
+    action: "admin.login_setup",
+    targetType: "admin_user",
+    targetId: admin.email,
+    status: "success",
+  });
+
   res.json({ success: true, admin: { email: admin.email, name: admin.name } });
-});
+}));
 
 // KROK 2b: Standardowe logowanie (kod TOTP lub backup)
-router.post("/verify", loginLimiter, async (req, res) => {
-  const { email, token } = req.body;
-  const admins = req.app.locals.admins;
-  const admin = admins.get((email || "").trim().toLowerCase());
+router.post("/verify", loginLimiter, asyncHandler(async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  const admin = email ? await adminsService.refreshAdminByEmail(email, req.app) : null;
 
-  if (!admin || !admin.qrSetup) {
+  if (!admin || !admin.qrSetup || !token) {
     return res.status(400).json({ error: "Nieprawidłowe dane" });
   }
 
-  let verified = speakeasy.totp.verify({
-    secret: admin.secret,
-    encoding: "base32",
-    token: String(token).replace(/\s/g, ""),
-    window: 1,
-  });
+  let verified = await verifyTotpWithSharedReplayProtection(admin, token);
+  let method = "totp";
 
   if (!verified && Array.isArray(admin.backupCodes)) {
+    const cleanBackup = token.trim();
     const backupIndex = admin.backupCodes.findIndex(
-      (bc) => !bc.used && bcrypt.compareSync(token, bc.code)
+      (bc) => !bc.used && typeof bc.code === "string" && bcrypt.compareSync(cleanBackup, bc.code)
     );
     if (backupIndex !== -1) {
       admin.backupCodes[backupIndex].used = true;
       await persistAdmin(admin);
       verified = true;
+      method = "backup_code";
     }
   }
 
-  if (!verified) return res.status(400).json({ error: "Nieprawidłowy kod" });
+  if (!verified) {
+    await recordAuditEvent({
+      req,
+      actorEmail: admin.email,
+      action: "admin.login",
+      targetType: "admin_user",
+      targetId: admin.email,
+      status: "failure",
+      metadata: { reason: "invalid_code" },
+    });
+    return res.status(400).json({ error: "Nieprawidłowy kod" });
+  }
 
   await issueAdminSession(req, res, admin);
 
   // ← ostatnie logowanie (standardowe logowanie)
   await touchLastLogin(admin.email);
 
+  await recordAuditEvent({
+    req,
+    actorEmail: admin.email,
+    action: "admin.login",
+    targetType: "admin_user",
+    targetId: admin.email,
+    status: "success",
+    metadata: { method },
+  });
+
   res.json({ success: true, admin: { email: admin.email, name: admin.name } });
-});
+}));
 
 // Wylogowanie
-router.post("/wyloguj", async (req, res) => {
+router.post("/wyloguj", asyncHandler(async (req, res) => {
   const token =
     req.headers.authorization?.replace("Bearer ", "") ||
     req.cookies?.adminToken;
+  const existing = token ? await adminSessions.getSession(token).catch(() => null) : null;
   await adminSessions.deleteSession(token);
+  if (existing?.email) {
+    await recordAuditEvent({
+      req,
+      actorEmail: existing.email,
+      action: "admin.logout",
+      targetType: "admin_user",
+      targetId: existing.email,
+    });
+  }
   res.clearCookie("adminToken");
   res.json({ success: true });
-});
+}));
+
+router._helpers = {
+  verifyTotpWithReplayProtection,
+  verifyTotpWithSharedReplayProtection,
+  lastTotpStepByEmail,
+};
 
 module.exports = router;

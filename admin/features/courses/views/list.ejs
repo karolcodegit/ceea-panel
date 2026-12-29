@@ -1,0 +1,48 @@
+<section class="adm-module adm-courses" aria-label="Kursy">
+  <header class="adm-module-header">
+    <div>
+      <p class="adm-kicker">Definicje · program · uczestnicy</p>
+      <h1>Kursy</h1>
+      <p>Lista kursów, ich materiały i zapisy uczestników.</p>
+    </div>
+    <a class="adm-button adm-button-primary" href="<%= modulePrefix %>/kursy/nowy">+ Nowy kurs</a>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <div class="adm-module-tabs" role="tablist" aria-label="Filtr kursów">
+    <% [['all','Wszystkie'],['active','Aktywne'],['archive','Archiwum']].forEach(function (tab) { %>
+      <a href="<%= modulePrefix %>/kursy?filter=<%= tab[0] %>" class="<%= filter === tab[0] ? 'is-active' : '' %>"><%= tab[1] %></a>
+    <% }) %>
+  </div>
+
+  <% if (!courses.length) { %>
+    <div class="adm-panel adm-module-empty"><strong>Brak kursów dla wybranego filtra.</strong><p>Utwórz pierwszy kurs lub zmień zakładkę.</p></div>
+  <% } else { %>
+    <div class="adm-course-grid">
+      <% courses.forEach(function (course) { %>
+        <article class="adm-panel adm-course-card">
+          <% if (course.image) { %>
+            <img class="adm-course-cover" src="<%= course.image.url %>" alt="" loading="lazy" />
+          <% } else { %>
+            <div class="adm-course-cover adm-course-cover-empty"><%= (course.nameCourse || 'C').charAt(0) %></div>
+          <% } %>
+          <div class="adm-course-body">
+            <div class="adm-course-title-row">
+              <h2><%= course.nameCourse %></h2>
+              <span class="adm-status <%= course.available ? 'is-ok' : '' %>"><%= course.available ? 'Aktywny' : (course._raw?.is_archive ? 'Archiwum' : 'Nieaktywny') %></span>
+            </div>
+            <p class="adm-course-date"><%= course.date || 'Bez daty' %></p>
+            <p class="adm-course-meta"><%= course.materialsCount %> materiałów · <%= course.participantsCount %> uczestników</p>
+            <div class="adm-course-actions">
+              <a href="<%= modulePrefix %>/kursy/<%= course.id %>/materials">Materiały</a>
+              <a href="<%= modulePrefix %>/kursy/<%= course.id %>/uczestnicy">Uczestnicy</a>
+              <a class="is-primary" href="<%= modulePrefix %>/kursy/<%= course.id %>/edytuj">Edytuj</a>
+            </div>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</section>

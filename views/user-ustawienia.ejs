@@ -35,7 +35,7 @@
             <p class="text-sm font-medium text-gray-900 dark:text-gray-100">Nowe materiały</p>
             <p class="text-sm text-gray-500 dark:text-gray-400">Email, gdy do Twojego kursu trafi nowy materiał</p>
           </div>
-          <input type="checkbox" name="notify" value="1" onchange="this.form.submit()"
+          <input type="checkbox" name="notify" value="1" id="notifyCheckbox"
             <%= user.notify_materials !== false ? 'checked' : '' %>
             class="w-5 h-5 accent-red-600 shrink-0">
         </label>
@@ -60,8 +60,12 @@
 
   <%- include('partials/footer') %>
 
-  <script>
+  <script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
     (function () {
+      var notifyCb = document.getElementById('notifyCheckbox');
+      if (notifyCb && notifyCb.form) {
+        notifyCb.addEventListener('change', function () { notifyCb.form.submit(); });
+      }
       var KEY = 'ceea-theme';
       var btns = document.querySelectorAll('.theme-btn');
       function current() { return localStorage.getItem(KEY) || 'system'; }

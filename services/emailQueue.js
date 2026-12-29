@@ -7,6 +7,7 @@
 // pusty wynik daje 200 + [], a nie 406 (PostgREST zwraca 406 dla pojedynczego
 // selecta bez wierszy), więc logi Supabase przestają pokazywać false-warnings.
 const { sendMail: defaultSendMail } = require("./mailer");
+const { isMissingSchemaError } = require("./auditLog");
 const {
   bumpEmailDailyStats: defaultBumpEmailDailyStats,
   EMAIL_DAILY_LIMIT,
@@ -17,6 +18,10 @@ const DAILY_LIMIT = EMAIL_DAILY_LIMIT;
 const HOURLY_LIMIT = POLPO_MAILBOX_HOUR_LIMIT;
 /** Tick interval; hard caps below enforce Polpo mailbox 50/h + 200/day. */
 const DELAY_MS = 45000;
+/** Lease duration used to atomically claim an email_queue row across instances. */
+const CLAIM_LEASE_MS = 2 * 60 * 1000;
+const RUNTIME_STATE_COOLDOWN_KEY = "email_queue_cooldown";
+let runtimeStateFallbackWarned = false;
 
 const MINUTE_MS = 60 * 1000;
 const HOURLY_WINDOW_MS = 60 * MINUTE_MS;
@@ -178,6 +183,7 @@ class EmailQueue {
     this.cooldownUntil = null;
     this.cooldownReason = null;
     this.consecutiveRateLimitHits = 0;
+    this.runtimeStateSupported = true;
     // Tracks messages already delivered by SMTP whose DB status='sent' write failed,
     // preventing duplicate resend loops while retrying DB persistence on subsequent ticks.
     this.sentPendingPersist = new Map();
@@ -186,6 +192,79 @@ class EmailQueue {
       options.startTimer === false
         ? null
         : setInterval(() => this.process(), this.delayMs);
+  }
+
+  _disableRuntimeState(reason) {
+    this.runtimeStateSupported = false;
+    if (!runtimeStateFallbackWarned && reason) {
+      runtimeStateFallbackWarned = true;
+      console.warn(
+        "[EmailQueue] Tabela public.runtime_state niedostępna — cooldown działa lokalnie w procesie. Zastosuj supabase/migrations/20261227_03_shared_runtime_state.sql."
+      );
+    }
+  }
+
+  async syncSharedCooldown(nowMs = this.now()) {
+    if (!this.runtimeStateSupported || !this.supabase || typeof this.supabase.from !== "function") {
+      return;
+    }
+    try {
+      const { data, error } = await this.supabase
+        .from("runtime_state")
+        .select("value")
+        .eq("key", RUNTIME_STATE_COOLDOWN_KEY)
+        .limit(1);
+      if (error) {
+        if (isMissingSchemaError(error)) this._disableRuntimeState(true);
+        return;
+      }
+      const val = data?.[0]?.value;
+      if (!val || typeof val !== "object") return;
+      const dbUntil = Number(val.cooldownUntil);
+      if (Number.isFinite(dbUntil) && dbUntil > nowMs) {
+        if (!this.cooldownUntil || dbUntil > this.cooldownUntil) {
+          this.cooldownUntil = dbUntil;
+          this.cooldownReason = typeof val.cooldownReason === "string" ? val.cooldownReason : this.cooldownReason;
+        }
+        const dbHits = Number(val.consecutiveRateLimitHits);
+        if (Number.isFinite(dbHits) && dbHits > this.consecutiveRateLimitHits) {
+          this.consecutiveRateLimitHits = dbHits;
+        }
+      }
+    } catch (err) {
+      if (err instanceof TypeError) {
+        this._disableRuntimeState(false);
+      }
+    }
+  }
+
+  async persistSharedCooldown() {
+    if (!this.runtimeStateSupported || !this.supabase || typeof this.supabase.from !== "function") {
+      return;
+    }
+    try {
+      const payload = {
+        key: RUNTIME_STATE_COOLDOWN_KEY,
+        value: {
+          cooldownUntil: this.cooldownUntil,
+          cooldownReason: this.cooldownReason,
+          consecutiveRateLimitHits: this.consecutiveRateLimitHits,
+        },
+        updated_at: new Date(this.now()).toISOString(),
+      };
+      const table = this.supabase.from("runtime_state");
+      const { error } =
+        typeof table.upsert === "function"
+          ? await table.upsert(payload, { onConflict: "key" })
+          : await table.update({ value: payload.value, updated_at: payload.updated_at }).eq("key", RUNTIME_STATE_COOLDOWN_KEY);
+      if (error && isMissingSchemaError(error)) {
+        this._disableRuntimeState(true);
+      }
+    } catch (err) {
+      if (err instanceof TypeError) {
+        this._disableRuntimeState(false);
+      }
+    }
   }
 
   getCooldownState() {
@@ -404,12 +483,14 @@ class EmailQueue {
       await this.flushSentPendingPersist();
 
       const nowMs = this.now();
+      await this.syncSharedCooldown(nowMs);
       if (this.cooldownUntil && nowMs < this.cooldownUntil) {
         return;
       }
       if (this.cooldownUntil && nowMs >= this.cooldownUntil) {
         this.cooldownUntil = null;
         this.cooldownReason = null;
+        await this.persistSharedCooldown();
       }
 
       const daily = await this.getDailyCount();
@@ -424,6 +505,7 @@ class EmailQueue {
         );
         this.cooldownUntil = Math.max(nowMs + 15 * MINUTE_MS, nextUtcMidnight);
         this.cooldownReason = `Limit dzienny osiągnięty (${this.dailyLimit}/24h) — wznowienie automatyczne`;
+        await this.persistSharedCooldown();
         console.log(`[EmailQueue] Limit dzienny osiągnięty (${this.dailyLimit})`);
         return;
       }
@@ -440,6 +522,7 @@ class EmailQueue {
         });
         this.cooldownUntil = nowMs + waitMs;
         this.cooldownReason = `Limit godzinowy Polpo (${this.hourlyLimit}/h) — wznowienie automatyczne`;
+        await this.persistSharedCooldown();
         console.log(
           `[EmailQueue] Limit godzinowy osiągnięty (${this.hourlyLimit}/h) — pauza do ${new Date(this.cooldownUntil).toISOString()}`
         );
@@ -457,15 +540,38 @@ class EmailQueue {
         .limit(1);
 
       if (fetchErr) throw fetchErr;
-      if (!rows || rows.length === 0) return;
+      if (!rows || rows.length === 0) {
+        if (this.sentPendingPersist.size > 0) {
+          return { ok: false, persisted: false, alreadySent: true };
+        }
+        return;
+      }
 
-      mail = rows[0];
-      if (this.sentPendingPersist.has(mail.id)) {
+      const candidate = rows[0];
+      if (this.sentPendingPersist.has(candidate.id)) {
         console.error(
-          `[EmailQueue] Pomijam ponowną wysyłkę #${mail.id} — wiadomość już wysłana, oczekiwanie na zapis statusu 'sent'.`
+          `[EmailQueue] Pomijam ponowną wysyłkę #${candidate.id} — wiadomość już wysłana, oczekiwanie na zapis statusu 'sent'.`
         );
         return { ok: false, persisted: false, alreadySent: true };
       }
+
+      // INF-01: Atomowe przejęcie wiersza (lease na scheduled_at) — dwie instancje
+      // nie wyślą jednocześnie tej samej wiadomości z email_queue.
+      const leaseUntilIso = new Date(nowMs + CLAIM_LEASE_MS).toISOString();
+      const { data: claimedRows, error: claimErr } = await this.supabase
+        .from("email_queue")
+        .update({ scheduled_at: leaseUntilIso })
+        .eq("id", candidate.id)
+        .eq("status", "pending")
+        .eq("scheduled_at", candidate.scheduled_at)
+        .select("id");
+
+      if (claimErr) throw claimErr;
+      if (!claimedRows || claimedRows.length === 0) {
+        return { ok: false, contended: true };
+      }
+
+      mail = candidate;
 
       // ── TRANSPORT przez mailer.js (Polpo Mail SMTP) ──
       await this.sendMail({
@@ -480,6 +586,7 @@ class EmailQueue {
       this.consecutiveRateLimitHits = 0;
       this.cooldownUntil = null;
       this.cooldownReason = null;
+      await this.persistSharedCooldown();
 
       const sentAt = new Date(this.now()).toISOString();
       const { error: sentUpdateErr } = await this.supabase
@@ -560,6 +667,7 @@ class EmailQueue {
               kind === "hourly_limit"
                 ? "Limit godzinowy Polpo (451) — automatyczne ponowienie po zwolnieniu okna"
                 : "Limit dzienny Polpo — automatyczne ponowienie po zwolnieniu okna";
+            await this.persistSharedCooldown();
           }
         }
 
@@ -622,6 +730,7 @@ class EmailQueue {
       .eq("date", today)
       .limit(1);
 
+    await this.syncSharedCooldown(this.now());
     const cooldown = this.getCooldownState();
 
     return {

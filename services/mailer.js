@@ -2,6 +2,8 @@
 // Jedyny transport: Polpo Mail SMTP (mx.polpomail.com).
 // API publiczne bez zmian: sendMail({to, subject, html, text}) + sendPasswordEmail
 // Docs: https://polpomail.com/developers
+const fs = require("fs");
+const path = require("path");
 const nodemailer = require("nodemailer");
 
 const POLPO_TOKEN = process.env.POLPO_MAIL_TOKEN; // personal access token, scope `send` (pm_…)
@@ -15,21 +17,34 @@ const POLPO_FROM =
   POLPO_USER;
 const POLPO_HOST = process.env.POLPO_SMTP_HOST || "mx.polpomail.com";
 const POLPO_PORT = Number(process.env.POLPO_SMTP_PORT || 587);
+const SMTP_CONNECTION_TIMEOUT_MS = Number(process.env.SMTP_CONNECTION_TIMEOUT_MS || 10000);
+const SMTP_SOCKET_TIMEOUT_MS = Number(process.env.SMTP_SOCKET_TIMEOUT_MS || 15000);
 
-// ── Logo (inline CID) – pobierane raz, cache'owane ──
-let logoB64 = null;
-async function getLogoBase64() {
-  if (logoB64) return logoB64;
-  try {
-    const res = await fetch("https://panel.ceea.org.pl/images/logo-header-color-black.jpg");
-    if (!res.ok) return null;
-    logoB64 = Buffer.from(await res.arrayBuffer()).toString("base64");
-  } catch {
-    logoB64 = null; // bez logo mail i tak się wyśle
-  }
-  return logoB64;
+const LOCAL_LOGO_PATH = path.join(__dirname, "..", "public", "images", "logo-header-color-black.png");
+
+function sanitizeHeaderField(value, maxLen = 200) {
+  return String(value || "")
+    .replace(/[\r\n\u0000-\u001f\u007f]+/g, " ")
+    .replace(/["\\<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
 }
-const FROM_NAME = process.env.MAIL_FROM_NAME || "CEEA Panel";
+
+// ── Logo (inline CID) – wczytywane raz z lokalnego pliku PNG, cache'owane ──
+let logoBuffer = null;
+let logoLoaded = false;
+async function getLogoBuffer() {
+  if (logoLoaded) return logoBuffer;
+  logoLoaded = true;
+  try {
+    logoBuffer = await fs.promises.readFile(LOCAL_LOGO_PATH);
+  } catch {
+    logoBuffer = null; // bez logo mail i tak się wyśle
+  }
+  return logoBuffer;
+}
+const FROM_NAME = sanitizeHeaderField(process.env.MAIL_FROM_NAME || "CEEA Panel", 100);
 
 let polpoTransport = null;
 function getPolpoTransport() {
@@ -40,6 +55,9 @@ function getPolpoTransport() {
     host: POLPO_HOST,
     port: POLPO_PORT,
     secure: POLPO_PORT === 465,
+    connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+    greetingTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+    socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
     auth: {
       user: POLPO_USER,
       pass: POLPO_TOKEN,
@@ -52,21 +70,28 @@ function getPolpoTransport() {
 async function sendViaPolpo({ to, toName, subject, html, text }) {
   const transport = getPolpoTransport();
   const fromAddress = POLPO_FROM;
+  const cleanTo = String(to || "").replace(/[\r\n\u0000-\u001f\u007f]+/g, "").trim();
+  const cleanToName = sanitizeHeaderField(toName, 120);
+  const cleanSubject = String(subject || "")
+    .replace(/[\r\n\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
   await transport.sendMail({
-    from: `"${FROM_NAME}" <${fromAddress}>`,
-    to: toName ? `"${toName}" <${to}>` : to,
+    from: { name: FROM_NAME, address: fromAddress },
+    to: cleanToName ? { name: cleanToName, address: cleanTo } : cleanTo,
     replyTo: fromAddress,
-    subject,
+    subject: cleanSubject,
     html,
     text: text || "",
-    ...(logoB64
+    ...(logoBuffer
       ? {
           attachments: [
             {
-              filename: "logo.jpg",
-              content: Buffer.from(logoB64, "base64"),
+              filename: "logo.png",
+              content: logoBuffer,
               cid: "ceea-logo",
-              contentType: "image/jpeg",
+              contentType: "image/png",
             },
           ],
         }
@@ -76,7 +101,7 @@ async function sendViaPolpo({ to, toName, subject, html, text }) {
 
 // ── Główna funkcja: wyłącznie Polpo Mail ──
 async function sendMail(payload) {
-  await getLogoBase64(); // logoB64 używane wewnątrz sendViaPolpo
+  await getLogoBuffer(); // logoBuffer używane wewnątrz sendViaPolpo
   return sendViaPolpo(payload);
 }
 
@@ -160,9 +185,17 @@ function sendOrderCanceledEmail(to, order, { wasPaid = false, ...extra } = {}) {
   });
 }
 
-const SHIPMENT_NOTICE_EMAIL = "natalia.znojkiewicz@gmail.com";
+function getShipmentNoticeEmail() {
+  return String(
+    process.env.SHIPMENT_NOTICE_EMAIL ||
+      process.env.ORG_EMAIL ||
+      "sekretariat@ceea.org.pl"
+  ).trim();
+}
 
-// Etykieta InPost gotowa — mail tylko do Natalii (nie do klienta, nie na ORG_EMAIL)
+const SHIPMENT_NOTICE_EMAIL = getShipmentNoticeEmail();
+
+// Etykieta InPost gotowa — mail do osoby obsługującej wysyłki (SHIPMENT_NOTICE_EMAIL)
 function sendLabelReadyEmail(_to, order, extra = {}) {
   const PANEL_URL = process.env.PANEL_URL || "https://panel.ceea.org.pl";
   const ADMIN_PREFIX = "/ceea-poznan-admin";
@@ -176,37 +209,43 @@ function sendLabelReadyEmail(_to, order, extra = {}) {
     "";
   return _sendTemplateEmail(
     "label_ready",
-    SHIPMENT_NOTICE_EMAIL,
+    getShipmentNoticeEmail(),
     {
       orderNumber: order.order_number || String(order.id || ""),
       trackingNumber: tracking,
       inpostStatus: extra.inpostStatus || order.inpost_status || "",
       panelUrl,
     },
-    { firstName: extra.firstName || "Natalia", surname: extra.surname || "" }
+    { firstName: extra.firstName || "Obsługa wysyłek", surname: extra.surname || "" }
   );
 }
 
-// Zamówienie książek oznaczone jako WYSŁANE (osobna akcja „Wysłane" w panelu)
+// Mail do klienta po utworzeniu przesyłki, czyli przed nadaniem — dlatego „przygotowujemy".
+// InPost nadaje numer z opóźnieniem; link do śledzenia dodajemy tylko, gdy numer już jest.
 function sendShipmentSentEmail(to, order, extra = {}) {
   const m = String(order.delivery_method || "").toLowerCase();
+  const isLocker = m.includes("paczkomat") || m.includes("parcel") || m.includes("inpost");
   const deliveryLabel =
-    m.includes("paczkomat") || m.includes("parcel") || m.includes("inpost")
+    isLocker
       ? `Paczkomat InPost${order.parcel_locker_code ? ` (${order.parcel_locker_code})` : ""}`
       : m.includes("kurier") || m.includes("courier")
       ? "Kurier InPost"
       : order.delivery_method || "";
-  return _sendTemplateEmail("shipment_sent", to, {
-    orderNumber: order.order_number || "",
-    trackingNumber: order.tracking_number || "",
-    deliveryLabel,
-    trackingUrl: order.tracking_number
-      ? `https://inpost.pl/sledzenie-przesylek?number=${encodeURIComponent(order.tracking_number)}`
-      : "",
-  }, {
+  const recipient = {
     firstName: order.name || order.first_name || extra.firstName || "",
     surname: order.surname || extra.surname || "",
-  });
+  };
+  return _sendTemplateEmail("shipment_preparing", to, {
+    orderNumber: order.order_number || "",
+    deliveryLabel,
+    ...(order.tracking_number
+      ? {
+          trackingNumber: order.tracking_number,
+          trackingUrl: `https://inpost.pl/sledzenie-przesylek?number=${encodeURIComponent(order.tracking_number)}`,
+        }
+      : {}),
+    ...(isLocker ? {} : { note: "O doręczeniu paczki powiadomi Cię InPost." }),
+  }, recipient);
 }
 
 // Usunięcie uczestnika z listy kursu
@@ -231,12 +270,21 @@ function sendAdminSetupEmail(to, { setupLink, firstName = "" } = {}) {
   return _sendTemplateEmail("admin_setup", to, { setupLink }, { firstName });
 }
 
+// Jednorazowy kod potwierdzający adres e-mail w czacie "Edzio"
+function sendChatCodeEmail(to, { code } = {}) {
+  return _sendTemplateEmail("chat_code", to, { code });
+}
+
 module.exports = {
+  sendChatCodeEmail,
   sendMail,
   sendPasswordEmail,
   sendPasswordResetEmail,
   sendLabelReadyEmail,
+  getShipmentNoticeEmail,
   SHIPMENT_NOTICE_EMAIL,
+  sanitizeHeaderField,
+  getLogoBuffer,
   sendShipmentCanceledEmail,
   sendShipmentSentEmail,
   sendOrderCanceledEmail,

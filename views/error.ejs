@@ -106,7 +106,7 @@
     </div>
   </main>
 
-  <script>
+  <script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
     // Delikatny paralaks wielkiego numeru za kursorem
     (function () {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;

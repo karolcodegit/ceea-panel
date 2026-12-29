@@ -1,0 +1,89 @@
+<section class="adm-module" aria-label="FAQ">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Pytania i odpowiedzi</p><h1>FAQ</h1><p>Treści wyświetlane na stronie zewnętrznej.</p></div>
+    <button type="button" class="adm-button adm-button-primary" data-open-faq-modal>+ Dodaj pytanie</button>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <form class="adm-filter-bar" method="GET" action="<%= modulePrefix %>/faq">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Szukaj pytania…" />
+    <select name="status" aria-label="Status">
+      <% [['all','Wszystkie'],['active','Aktywne'],['inactive','Ukryte']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.status || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <button class="adm-button adm-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Pytania</h2><span><%= items.length %> pytań</span></div>
+    <% if (!items.length) { %><p class="adm-empty-copy">Brak pytań dla wybranych filtrów.</p><% } else { %>
+      <div class="adm-table-wrap"><table>
+        <thead><tr><th>#</th><th>Pytanie</th><th>Odpowiedź</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% items.forEach(function (item) { %>
+            <tr>
+              <td><%= item.sort_order %></td>
+              <td><strong><%= item.question %></strong></td>
+              <td><span class="adm-muted"><%= item.answer.length > 120 ? item.answer.slice(0, 120) + '…' : item.answer %></span></td>
+              <td><span class="adm-status <%= item.is_active ? 'is-ok' : '' %>"><%= item.is_active ? 'aktywne' : 'ukryte' %></span></td>
+              <td class="adm-sponsor-actions">
+                <button type="button" class="adm-button" data-edit-faq="<%= item.id %>">Edytuj</button>
+                <form method="POST" action="<%= modulePrefix %>/faq/<%= item.id %>/usun" data-confirm="Usunąć to pytanie?">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <button type="submit" class="adm-button is-danger">Usuń</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>
+
+<div id="faqModal" class="adm-preview-modal hidden">
+  <div class="adm-preview-backdrop" data-close-faq-modal></div>
+  <div class="adm-preview-dialog adm-sponsor-dialog">
+    <div class="adm-preview-head"><strong id="modalTitle">Dodaj pytanie</strong><button type="button" class="adm-button" data-close-faq-modal>✕</button></div>
+    <form method="POST" action="<%= modulePrefix %>/faq" class="adm-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="id" id="fId" />
+      <label class="is-wide">Pytanie *<input type="text" name="question" id="fQuestion" required /></label>
+      <label class="is-wide">Odpowiedź *<textarea name="answer" id="fAnswer" rows="5" required></textarea></label>
+      <label>Kolejność<input type="number" name="sort_order" id="fSortOrder" min="0" value="0" /></label>
+      <label class="adm-checkbox"><input type="checkbox" name="is_active" id="fActiveModal" value="1" checked /> Aktywne</label>
+      <button type="submit" class="adm-button adm-button-primary">Zapisz</button>
+    </form>
+  </div>
+</div>
+
+<script type="application/json" id="faqData"><%- h.safeJson(items) %></script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  const DATA = JSON.parse(document.getElementById('faqData').textContent || '[]');
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-open-faq-modal]')) return openFaqModal();
+    if (e.target.closest('[data-close-faq-modal]')) return closeFaqModal();
+    const btn = e.target.closest('[data-edit-faq]');
+    if (btn) openFaqModal(btn.getAttribute('data-edit-faq'));
+  });
+  function openFaqModal(id) {
+    const form = document.querySelector('#faqModal form');
+    form.reset();
+    document.getElementById('fId').value = '';
+    document.getElementById('fActiveModal').checked = true;
+    if (id) {
+      const item = DATA.find((entry) => String(entry.id) === String(id));
+      if (item) {
+        document.getElementById('modalTitle').textContent = 'Edytuj pytanie';
+        document.getElementById('fId').value = item.id;
+        document.getElementById('fQuestion').value = item.question || '';
+        document.getElementById('fAnswer').value = item.answer || '';
+        document.getElementById('fSortOrder').value = item.sort_order ?? 0;
+        document.getElementById('fActiveModal').checked = !!item.is_active;
+      }
+    } else document.getElementById('modalTitle').textContent = 'Dodaj pytanie';
+    document.getElementById('faqModal').classList.remove('hidden');
+  }
+  function closeFaqModal() { document.getElementById('faqModal').classList.add('hidden'); }
+</script>

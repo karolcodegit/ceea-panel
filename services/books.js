@@ -1,4 +1,6 @@
 const crypto = require("crypto");
+const { toCsv } = require("../utils/csv");
+const { sanitizeHttpUrl } = require("../utils/safeUrl");
 const newDatocmsId = () => crypto.randomBytes(16).toString("base64url");
 
 async function listBooks(supabase, { q = "", availability = "all", stock = "all" } = {}) {
@@ -15,6 +17,11 @@ async function listBooks(supabase, { q = "", availability = "all", stock = "all"
 }
 
 async function saveBook(supabase, body) {
+  const rawImageUrl = (body.image_url || "").trim();
+  const safeImageUrl = rawImageUrl ? sanitizeHttpUrl(rawImageUrl) : null;
+  if (rawImageUrl && !safeImageUrl) {
+    throw new Error("Nieprawidłowy URL okładki (dozwolone wyłącznie http/https).");
+  }
   const record = {
     name: (body.name || "").trim(),
     author: (body.author || "").trim(),
@@ -22,7 +29,7 @@ async function saveBook(supabase, body) {
     year: parseInt(body.year, 10) || null,
     publisher: (body.publisher || "").trim() || null,
     cover_type: (body.cover_type || "").trim() || null,
-    image_url: (body.image_url || "").trim() || null,
+    image_url: safeImageUrl,
     additional_info: (body.additional_info || "").trim() || null,
     stock_quantity: Math.max(0, parseInt(body.stock_quantity, 10) || 0),
     available: body.available === "1",
@@ -60,16 +67,6 @@ function toExportRows(books) {
     "URL okładki": book.image_url || "",
     "Dodatkowe informacje": book.additional_info || "",
   }));
-}
-
-function toCsv(rows) {
-  if (!rows.length) return "\uFEFF";
-  const headers = Object.keys(rows[0]);
-  const escapeCell = (value) => {
-    const text = String(value ?? "");
-    return /["\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  return "\uFEFF" + [headers.join(";"), ...rows.map((row) => headers.map((key) => escapeCell(row[key])).join(";"))].join("\n");
 }
 
 module.exports = { listBooks, saveBook, deleteBook, toExportRows, toCsv };

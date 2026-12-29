@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pl" class="adm-root adm-cc-shell">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
+    <title><%= locals.pageTitle || "Pulpit" %> — CEEA</title>
+    <link rel="icon" type="image/png" href="/images/Icon-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=IBM+Plex+Mono:wght@500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/admin-assets/core/design/base.css" />
+    <link rel="stylesheet" href="/admin-assets/shared/styles/app.css" />
+    <link rel="stylesheet" href="/admin-assets/shared/styles/modules.css" />
+    <link rel="stylesheet" href="/admin-assets/features/home/styles/command-center.css" />
+    <link rel="stylesheet" href="/admin-assets/shared/styles/command-center-pages.css" />
+    <script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+      (function () {
+        try {
+          var t = localStorage.getItem("ceea-theme") || "system";
+          var dark = t === "dark" || (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("adm-dark", dark);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.setAttribute("data-adm-theme", t);
+          if (localStorage.getItem("admNavCollapsed") === "1") {
+            document.documentElement.classList.add("adm-nav-collapsed");
+          }
+          if (localStorage.getItem("admResourcesOpen") === "1") {
+            document.documentElement.classList.add("adm-resources-open");
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="adm-body adm-app">
+    <a class="adm-skip" href="#adm-main">Przejdź do treści</a>
+    <%- include('../partials/workspace-dock') %>
+    <div class="adm-stage-wrap">
+      <%- include('../partials/topbar') %>
+      <main id="adm-main" class="adm-stage" tabindex="-1"><%- include(stagePartial) %></main>
+    </div>
+    <%- include('../partials/mobile-navigation') %>
+    <%- include('../partials/footer') %>
+    <%- include('../../shared/components/command-palette') %>
+    <script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+      window.ADMIN_CLOUDINARY = {
+        cloudName: <%- h.safeJson(typeof cloudName !== 'undefined' ? cloudName : '') %>,
+        uploadPreset: <%- h.safeJson(typeof uploadPreset !== 'undefined' ? uploadPreset : '') %>,
+      };
+    </script>
+    <script src="/admin-assets/shared/scripts/app.js" defer></script>
+    <script src="/admin-assets/shared/scripts/image-field.js" defer></script>
+    <script src="/admin-assets/features/home/scripts/command-center.js" defer></script>
+  </body>
+</html>

@@ -27,12 +27,14 @@ const MAILER_PATH = require.resolve("../mailer");
 const INPOST_PATH = require.resolve("../inpost");
 const SHIPMENT_NOTIF_PATH = require.resolve("../shipmentNotifications");
 const PAYMENTS_SERVICE_PATH = require.resolve("../payments");
-const LEGACY_PLATNOSCI_PATH = require.resolve("../../routes/platnosci");
-const V2_PAYMENTS_SERVICE_PATH = require.resolve("../../admin-v2/server/services/payments");
+const BOOK_ORDER_OPS_PATH = require.resolve("../bookOrderOps");
+const ADMIN_PAYMENTS_SERVICE_PATH = require.resolve("../../admin/server/services/payments");
+const ADMIN_PAYMENTS_MODULE_PATH = require.resolve("../../admin/server/modules/payments");
 
 const MODULES_TO_RESET = [
-  V2_PAYMENTS_SERVICE_PATH,
-  LEGACY_PLATNOSCI_PATH,
+  ADMIN_PAYMENTS_MODULE_PATH,
+  ADMIN_PAYMENTS_SERVICE_PATH,
+  BOOK_ORDER_OPS_PATH,
   PAYMENTS_SERVICE_PATH,
   SHIPMENT_NOTIF_PATH,
   INPOST_PATH,
@@ -338,14 +340,16 @@ function loadWithMocks({ supabase, inpost, mailer, notifyShipmentCreated } = {})
   };
 
   const paymentsService = require(PAYMENTS_SERVICE_PATH);
-  const platnosciRouter = require(LEGACY_PLATNOSCI_PATH);
-  const v2Payments = require(V2_PAYMENTS_SERVICE_PATH);
+  const bookOrderOps = require(BOOK_ORDER_OPS_PATH);
+  const adminPayments = require(ADMIN_PAYMENTS_SERVICE_PATH);
+  const registerAdminPayments = require(ADMIN_PAYMENTS_MODULE_PATH);
   const auth = require(AUTH_PATH);
 
   return {
     paymentsService,
-    platnosciRouter,
-    v2Payments,
+    bookOrderOps,
+    adminPayments,
+    registerAdminPayments,
     auth,
     mockSupabase,
     mockInpost,
@@ -566,8 +570,8 @@ test("SEC-06: concurrent autoCreateShipment calls create only ONE InPost shipmen
     waitUntilLabelReady: async (id) => ({ id, status: "confirmed", trackingNumber: "6200007771" }),
   };
 
-  const { platnosciRouter } = loadWithMocks({ supabase: sb, inpost: mockInpost });
-  const { autoCreateShipment } = platnosciRouter.helpers;
+  const { bookOrderOps } = loadWithMocks({ supabase: sb, inpost: mockInpost });
+  const { autoCreateShipment } = bookOrderOps.helpers;
 
   const [r1, r2, r3] = await Promise.all([
     autoCreateShipment(order, { supabase: sb, inpost: mockInpost }),
@@ -626,8 +630,8 @@ test("SEC-06: cross-process DB lock blocks duplicate InPost call while fresh and
     waitUntilLabelReady: async (id) => ({ id, status: "confirmed", trackingNumber: "6200008882" }),
   };
 
-  const { platnosciRouter } = loadWithMocks({ supabase: sb, inpost: mockInpost });
-  const { autoCreateShipment } = platnosciRouter.helpers;
+  const { bookOrderOps } = loadWithMocks({ supabase: sb, inpost: mockInpost });
+  const { autoCreateShipment } = bookOrderOps.helpers;
 
   // Fresh lock from another instance -> skipped, InPost NOT called
   const resFresh = await autoCreateShipment(freshLockOrder, {
@@ -673,8 +677,8 @@ test("SEC-06: failed InPost creation releases DB and in-process locks so retry s
     waitUntilLabelReady: async (id) => ({ id, status: "confirmed", trackingNumber: "6200009991" }),
   };
 
-  const { platnosciRouter } = loadWithMocks({ supabase: sb, inpost: mockInpost });
-  const { autoCreateShipment } = platnosciRouter.helpers;
+  const { bookOrderOps } = loadWithMocks({ supabase: sb, inpost: mockInpost });
+  const { autoCreateShipment } = bookOrderOps.helpers;
 
   // 1st attempt fails in InPost
   await assert.rejects(
@@ -694,7 +698,7 @@ test("SEC-06: failed InPost creation releases DB and in-process locks so retry s
   assert.equal(sb.db.book_orders[0].inpost_shipment_id, 999001);
 });
 
-test("SEC-06: concurrent autoCreateShipment and admin-v2 createShipment share the same lock", async () => {
+test("SEC-06: concurrent autoCreateShipment and admin createShipment share the same lock", async () => {
   const order = {
     id: "ord-shared",
     order_number: "BOOK-SHARED",
@@ -719,12 +723,12 @@ test("SEC-06: concurrent autoCreateShipment and admin-v2 createShipment share th
     waitUntilLabelReady: async (id) => ({ id, status: "confirmed", trackingNumber: "6200004441" }),
   };
 
-  const { platnosciRouter, v2Payments } = loadWithMocks({ supabase: sb, inpost: mockInpost });
-  const { autoCreateShipment } = platnosciRouter.helpers;
+  const { bookOrderOps, adminPayments } = loadWithMocks({ supabase: sb, inpost: mockInpost });
+  const { autoCreateShipment } = bookOrderOps.helpers;
 
   const [autoResult, manualSettled] = await Promise.all([
     autoCreateShipment(order, { supabase: sb, inpost: mockInpost }),
-    v2Payments
+    adminPayments
       .createShipment(sb, order.id, "small", {
         inpost: mockInpost,
         notifyLabelReady: async () => {},
@@ -766,8 +770,8 @@ test("SEC-06 / BUG-02: DB write failure after InPost creates shipment throws, sk
   };
 
   let labelEmailSent = false;
-  const { platnosciRouter } = loadWithMocks({ supabase: sb, inpost: mockInpost });
-  const { ensureShipmentAfterPaid } = platnosciRouter.helpers;
+  const { bookOrderOps } = loadWithMocks({ supabase: sb, inpost: mockInpost });
+  const { ensureShipmentAfterPaid } = bookOrderOps.helpers;
 
   await assert.rejects(
     () =>
@@ -790,10 +794,215 @@ test("SEC-06 / BUG-02: DB write failure after InPost creates shipment throws, sk
 });
 
 // ════════════════════════════════════════════════════════════════
-// BUG-02: Unchecked Supabase update/write errors across v2, legacy routes, and EmailQueue
+// Utworzenie przesyłki = zamówienie wysłane + jeden mail do klienta (bez dodatkowego klikania).
+// Po „Zaksięguj wpłatę” maile dostaje tylko klient, nie obsługa wysyłek.
 // ════════════════════════════════════════════════════════════════
 
-test("BUG-02: admin-v2 markOrderShipped, cancelShipment, cancelOrder throw on DB update error and do NOT send confirmation emails", async () => {
+function unshippedOrder(overrides = {}) {
+  return {
+    id: "ord-mail",
+    order_number: "BOOK-MAIL",
+    email: "client@example.com",
+    status: "paid",
+    delivery_method: "paczkomat",
+    items: [{ qty: 1 }],
+    payload: { paymentMethod: "transfer" },
+    inpost_shipment_id: null,
+    tracking_number: null,
+    inpost_status: null,
+    inpost_status_at: null,
+    ...overrides,
+  };
+}
+
+function loadForShipmentMail(order, { inpost, hooks, mailer } = {}) {
+  const panelNotifications = [];
+  const loaded = loadWithMocks({
+    supabase: createMockSupabase({ book_orders: [order] }, hooks),
+    inpost,
+    mailer,
+    notifyShipmentCreated: async (_db, orderId) => {
+      panelNotifications.push(orderId);
+      return { inserted: true };
+    },
+  });
+  return { ...loaded, panelNotifications };
+}
+
+const mailsTo = (mailCalls) => mailCalls.map(([kind, to]) => [kind, to]);
+const CUSTOMER_MAIL = ["shipmentSent", "client@example.com"];
+const SHIPPING_MAIL = ["labelReady", "natalia@example.com"];
+
+async function withInpostEnv(run) {
+  const values = { INPOST_API_TOKEN: "test", INPOST_ORG_ID: "test", BOOK_ORDER_INTERNAL_SECRET: "k".repeat(36) };
+  const before = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  const originalFetch = global.fetch;
+  Object.assign(process.env, values);
+  global.fetch = async () => ({ ok: true, json: async () => ({ ok: true, alreadyPaid: false }) });
+  try {
+    await run();
+  } finally {
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+async function callEnsureShipment(bookOrderOps, orderId) {
+  let payload = null;
+  const res = { status() { return this; }, json(body) { payload = body; return this; } };
+  const req = {
+    body: { orderId },
+    get: (name) => (name === "x-internal-secret" ? process.env.BOOK_ORDER_INTERNAL_SECRET : ""),
+  };
+  await bookOrderOps.ensureShipmentHandler(req, res);
+  return payload;
+}
+
+test("createShipment marks the order shipped and emails the customer exactly once", async () => {
+  const { adminPayments, mockSupabase, mailCalls } = loadForShipmentMail(unshippedOrder());
+  const shipment = await adminPayments.createShipment(mockSupabase, "ord-mail", "small");
+
+  const [row] = mockSupabase.db.book_orders;
+  assert.equal(row.status, "shipped");
+  assert.ok(row.shipped_at);
+  assert.match(shipment.deliveryMessage, /oznaczone jako wysłane, klient dostał mail/);
+  assert.deepEqual(mailsTo(mailCalls), [CUSTOMER_MAIL, SHIPPING_MAIL]);
+  assert.equal(mailCalls[0][2].tracking_number, "6200000001", "customer email must use the saved tracking number");
+
+  await assert.rejects(() => adminPayments.markOrderShipped(mockSupabase, "ord-mail"), /już oznaczone jako wysłane/);
+  await assert.rejects(() => adminPayments.createShipment(mockSupabase, "ord-mail", "small"), /już utworzona/);
+  assert.equal(mailsTo(mailCalls).filter(([kind]) => kind === "shipmentSent").length, 1);
+});
+
+test("markBookPaid ships the order and emails only the customer; a repeated click changes nothing", async () => {
+  await withInpostEnv(async () => {
+    const { adminPayments, mockSupabase, mailCalls, panelNotifications } = loadForShipmentMail(
+      unshippedOrder({ status: "awaiting_transfer" })
+    );
+    let backendCalls = 0;
+    global.fetch = async () => {
+      backendCalls++;
+      mockSupabase.db.book_orders[0].status = "paid";
+      return { ok: true, json: async () => ({ ok: true, alreadyPaid: false }) };
+    };
+    const result = await adminPayments.markBookPaid(mockSupabase, "ord-mail");
+    assert.match(result.shipmentMessage, /Przesyłka InPost utworzona.*oznaczone jako wysłane, klient dostał mail/);
+    assert.ok(panelNotifications.includes("ord-mail"));
+
+    const again = await adminPayments.markBookPaid(mockSupabase, "ord-mail");
+    assert.equal(again.alreadyPaid, true);
+    assert.equal(backendCalls, 1, "a shipped order must not be reset to paid by the backend");
+    assert.equal(mockSupabase.db.book_orders[0].status, "shipped");
+    assert.deepEqual(mailsTo(mailCalls), [CUSTOMER_MAIL]);
+  });
+});
+
+test("ensure-shipment ships the order once; the shipping contact is emailed for Tpay orders only", async () => {
+  await withInpostEnv(async () => {
+    for (const [paymentMethod, expected] of [
+      ["transfer", [CUSTOMER_MAIL]],
+      [undefined, [CUSTOMER_MAIL]],
+      ["tpay", [CUSTOMER_MAIL, SHIPPING_MAIL]],
+    ]) {
+      const { bookOrderOps, mockSupabase, mailCalls } = loadForShipmentMail(unshippedOrder({ payload: { paymentMethod } }));
+      const first = await callEnsureShipment(bookOrderOps, "ord-mail");
+      assert.equal(first.shipmentId, 5001);
+      assert.equal((await callEnsureShipment(bookOrderOps, "ord-mail")).skipped, "exists");
+      assert.equal(mockSupabase.db.book_orders[0].status, "shipped");
+      assert.deepEqual(mailsTo(mailCalls), expected, `paymentMethod: ${paymentMethod}`);
+    }
+  });
+});
+
+test("Simultaneous markShippedAndNotify calls email the customer once", async () => {
+  const { bookOrderOps, mockSupabase, mailCalls } = loadForShipmentMail(unshippedOrder({ inpost_shipment_id: 5001 }));
+  const { markShippedAndNotify } = bookOrderOps.helpers;
+  const results = await Promise.all([1, 2, 3].map(() => markShippedAndNotify(mockSupabase, "ord-mail")));
+  assert.equal(results.filter((r) => r.shipped).length, 1);
+  assert.deepEqual(mailsTo(mailCalls), [CUSTOMER_MAIL]);
+});
+
+test("Shipment is kept and the order stays paid when it cannot be marked shipped; the manual button then works once", async () => {
+  let failShipped = true;
+  const { adminPayments, mockSupabase, mailCalls } = loadForShipmentMail(unshippedOrder(), {
+    hooks: {
+      beforeQuery: async ({ table, op, payload }) =>
+        failShipped && table === "book_orders" && op === "update" && payload.status === "shipped"
+          ? { data: null, error: { message: "db down" } }
+          : undefined,
+    },
+  });
+  const shipment = await adminPayments.createShipment(mockSupabase, "ord-mail", "small");
+  assert.equal(shipment.id, 5001);
+  assert.match(shipment.deliveryMessage, /UWAGA: zamówienie nie zostało oznaczone jako wysłane/);
+  assert.equal(mockSupabase.db.book_orders[0].status, "paid");
+  assert.deepEqual(mailsTo(mailCalls), [SHIPPING_MAIL]);
+
+  failShipped = false;
+  assert.match(await adminPayments.markOrderShipped(mockSupabase, "ord-mail"), /klient dostał mail/);
+  assert.deepEqual(mailsTo(mailCalls), [SHIPPING_MAIL, CUSTOMER_MAIL]);
+});
+
+test("A shipment InPost rejected does not mark the order shipped or email the customer", async () => {
+  const { adminPayments, mockSupabase, mailCalls } = loadForShipmentMail(unshippedOrder(), {
+    inpost: {
+      createLockerShipment: async () => ({ id: 5001, status: "created", trackingNumber: null }),
+      waitUntilLabelReady: async (id) => ({ id, status: "rejected", trackingNumber: null }),
+    },
+  });
+  await adminPayments.createShipment(mockSupabase, "ord-mail", "small");
+  assert.equal(mockSupabase.db.book_orders[0].status, "paid");
+  assert.deepEqual(mailsTo(mailCalls), [SHIPPING_MAIL]);
+});
+
+test("Customer email: always says the parcel is being prepared, and adds number and link only when they exist", async () => {
+  const nodemailer = require("nodemailer");
+  const originalTransport = nodemailer.createTransport;
+  const token = process.env.POLPO_MAIL_TOKEN;
+  const cachedMailer = require.cache[MAILER_PATH];
+  const sent = [];
+  nodemailer.createTransport = () => ({ sendMail: async (msg) => { sent.push(msg); } });
+  process.env.POLPO_MAIL_TOKEN = "test";
+  delete require.cache[MAILER_PATH];
+  try {
+    const { sendShipmentSentEmail } = require(MAILER_PATH);
+    const order = { order_number: "BOOK-MAIL", name: "Anna", delivery_method: "paczkomat", parcel_locker_code: "POZ01A" };
+    await sendShipmentSentEmail("client@example.com", { ...order, tracking_number: null });
+    await sendShipmentSentEmail("client@example.com", { ...order, tracking_number: null, delivery_method: "courier" });
+    await sendShipmentSentEmail("client@example.com", { ...order, tracking_number: "6200000001" });
+  } finally {
+    nodemailer.createTransport = originalTransport;
+    if (token === undefined) delete process.env.POLPO_MAIL_TOKEN;
+    else process.env.POLPO_MAIL_TOKEN = token;
+    if (cachedMailer) require.cache[MAILER_PATH] = cachedMailer;
+    else delete require.cache[MAILER_PATH];
+  }
+
+  const [locker, courier, tracked] = sent;
+  for (const mail of sent) {
+    assert.equal(mail.subject, "Przygotowujemy Twoją paczkę — CEEA");
+    assert.match(mail.html, /Przygotowujemy Twoją paczkę do wysyłki/);
+    assert.doesNotMatch(mail.html + mail.text, /w drodze|został[oa]? (właśnie )?wysłan|paczka wysłana|wysłaliśmy/i);
+  }
+  assert.match(locker.html, /Gdy paczka zostanie umieszczona w paczkomacie, powiadomi Cię o tym InPost/);
+  assert.match(courier.html, /O doręczeniu paczki powiadomi Cię InPost/);
+  assert.doesNotMatch(courier.html, /paczkomacie/);
+  for (const mail of [locker, courier]) {
+    assert.doesNotMatch(mail.html, /śledz|sledzenie-przesylek/i);
+  }
+  assert.match(tracked.html, /Gdy paczka zostanie umieszczona w paczkomacie, powiadomi Cię o tym InPost/);
+  assert.match(tracked.html, /Numer śledzenia/);
+  assert.match(tracked.html, /sledzenie-przesylek\?number=6200000001/);
+});
+
+// ════════════════════════════════════════════════════════════════
+// BUG-02: Unchecked Supabase update/write errors across admin routes and EmailQueue
+// ════════════════════════════════════════════════════════════════
+
+test("BUG-02: admin markOrderShipped, cancelShipment, cancelOrder throw on DB update error and do NOT send confirmation emails", async () => {
   const baseOrder = {
     id: "ord-err",
     order_number: "BOOK-ERR",
@@ -812,8 +1021,8 @@ test("BUG-02: admin-v2 markOrderShipped, cancelShipment, cancelOrder throw on DB
         }
       },
     });
-    const { v2Payments, mailCalls } = loadWithMocks({ supabase: sb });
-    await assert.rejects(() => v2Payments.markOrderShipped(sb, "ord-err"), /shipped update failed/);
+    const { adminPayments, mailCalls } = loadWithMocks({ supabase: sb });
+    await assert.rejects(() => adminPayments.markOrderShipped(sb, "ord-err"), /shipped update failed/);
     assert.equal(mailCalls.length, 0, "Must not send shipment-sent email when DB update fails");
   }
 
@@ -826,8 +1035,8 @@ test("BUG-02: admin-v2 markOrderShipped, cancelShipment, cancelOrder throw on DB
         }
       },
     });
-    const { v2Payments, mailCalls } = loadWithMocks({ supabase: sb });
-    await assert.rejects(() => v2Payments.cancelShipment(sb, "ord-err"), /status reset failed/);
+    const { adminPayments, mailCalls } = loadWithMocks({ supabase: sb });
+    await assert.rejects(() => adminPayments.cancelShipment(sb, "ord-err"), /status reset failed/);
     assert.equal(mailCalls.length, 0, "Must not send shipment-canceled email when DB update fails");
   }
 
@@ -840,8 +1049,8 @@ test("BUG-02: admin-v2 markOrderShipped, cancelShipment, cancelOrder throw on DB
         }
       },
     });
-    const { v2Payments, mailCalls } = loadWithMocks({ supabase: sb });
-    await assert.rejects(() => v2Payments.cancelOrder(sb, "ord-err"), /clear shipment failed/);
+    const { adminPayments, mailCalls } = loadWithMocks({ supabase: sb });
+    await assert.rejects(() => adminPayments.cancelOrder(sb, "ord-err"), /clear shipment failed/);
     assert.equal(mailCalls.length, 0, "Must not send order-canceled email when DB clear fails");
   }
 
@@ -854,13 +1063,13 @@ test("BUG-02: admin-v2 markOrderShipped, cancelShipment, cancelOrder throw on DB
         }
       },
     });
-    const { v2Payments, mailCalls } = loadWithMocks({ supabase: sb });
-    await assert.rejects(() => v2Payments.cancelOrder(sb, "ord-err"), /cancel update failed/);
+    const { adminPayments, mailCalls } = loadWithMocks({ supabase: sb });
+    await assert.rejects(() => adminPayments.cancelOrder(sb, "ord-err"), /cancel update failed/);
     assert.equal(mailCalls.length, 0, "Must not send order-canceled email when cancel update fails");
   }
 });
 
-test("BUG-02: admin-v2 createCourseInvoice & createBookInvoice throw if linking invoice_id fails", async () => {
+test("BUG-02: admin createCourseInvoice & createBookInvoice throw if linking invoice_id fails", async () => {
   // Course invoice link error
   {
     const sb = createMockSupabase({
@@ -885,9 +1094,9 @@ test("BUG-02: admin-v2 createCourseInvoice & createBookInvoice throw if linking 
         }
       },
     });
-    const { v2Payments } = loadWithMocks({ supabase: sb });
+    const { adminPayments } = loadWithMocks({ supabase: sb });
     await assert.rejects(
-      () => v2Payments.createCourseInvoice(sb, "pay-1", { buyerName: "Jan Kowalski" }),
+      () => adminPayments.createCourseInvoice(sb, "pay-1", { buyerName: "Jan Kowalski" }),
       /payments invoice_id update failed/
     );
   }
@@ -915,15 +1124,15 @@ test("BUG-02: admin-v2 createCourseInvoice & createBookInvoice throw if linking 
         }
       },
     });
-    const { v2Payments } = loadWithMocks({ supabase: sb });
+    const { adminPayments } = loadWithMocks({ supabase: sb });
     await assert.rejects(
-      () => v2Payments.createBookInvoice(sb, "bo-1", { buyerName: "Jan Kowalski" }),
+      () => adminPayments.createBookInvoice(sb, "bo-1", { buyerName: "Jan Kowalski" }),
       /book_orders invoice_id update failed/
     );
   }
 });
 
-test("BUG-02: admin-v2 markCoursePaid & markBookPaid throw if linked invoice status update fails", async () => {
+test("BUG-02: admin markCoursePaid & markBookPaid throw if linked invoice status update fails", async () => {
   const originalFetch = global.fetch;
   global.fetch = async () => ({
     ok: true,
@@ -943,9 +1152,9 @@ test("BUG-02: admin-v2 markCoursePaid & markBookPaid throw if linked invoice sta
           }
         },
       });
-      const { v2Payments } = loadWithMocks({ supabase: sb });
+      const { adminPayments } = loadWithMocks({ supabase: sb });
       await assert.rejects(
-        () => v2Payments.markCoursePaid(sb, "pay-1"),
+        () => adminPayments.markCoursePaid(sb, "pay-1"),
         /course invoice paid update failed/
       );
     }
@@ -962,9 +1171,9 @@ test("BUG-02: admin-v2 markCoursePaid & markBookPaid throw if linked invoice sta
           }
         },
       });
-      const { v2Payments } = loadWithMocks({ supabase: sb });
+      const { adminPayments } = loadWithMocks({ supabase: sb });
       await assert.rejects(
-        () => v2Payments.markBookPaid(sb, "bo-1"),
+        () => adminPayments.markBookPaid(sb, "bo-1"),
         /book invoice paid update failed/
       );
     }
@@ -973,13 +1182,13 @@ test("BUG-02: admin-v2 markCoursePaid & markBookPaid throw if linked invoice sta
   }
 });
 
-test("BUG-02: legacy routes/platnosci.js redirects with error and skips email when DB update fails", async () => {
+test("BUG-02: admin payments routes redirect with error and skip email when DB update fails", async () => {
   const sb = createMockSupabase({
     book_orders: [
       {
-        id: "bo-legacy",
-        order_number: "BOOK-LEG",
-        email: "legacy@example.com",
+        id: "bo-http",
+        order_number: "BOOK-HTTP",
+        email: "client@example.com",
         name: "Anna",
         surname: "Nowak",
         amount: 120,
@@ -993,12 +1202,12 @@ test("BUG-02: legacy routes/platnosci.js redirects with error and skips email wh
   }, {
     beforeQuery: async ({ table, op, payload }) => {
       if (table === "book_orders" && op === "update" && payload && (payload.status || payload.invoice_id)) {
-        return { data: null, error: { message: "simulated legacy db failure" } };
+        return { data: null, error: { message: "simulated db failure" } };
       }
     },
   });
 
-  const { platnosciRouter, auth, mailCalls } = loadWithMocks({ supabase: sb });
+  const { registerAdminPayments, auth, mailCalls } = loadWithMocks({ supabase: sb });
 
   const app = express();
   app.locals.admins = new Map([
@@ -1007,7 +1216,14 @@ test("BUG-02: legacy routes/platnosci.js redirects with error and skips email wh
   app.use(express.urlencoded({ extended: true }));
   app.use((req, _res, next) => { req.cookies = {}; next(); });
   app.use(auth.setAdminPathFlag);
-  app.use(auth.ADMIN_PREFIX, platnosciRouter);
+  const router = express.Router();
+  router.use(auth.requireAdmin);
+  router.use((_req, res, next) => {
+    res.locals.adminModulePrefix = auth.ADMIN_PREFIX;
+    next();
+  });
+  registerAdminPayments(router, { renderStage: (_req, res) => res.status(200).send("ok") });
+  app.use(auth.ADMIN_PREFIX, router);
 
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -1015,10 +1231,10 @@ test("BUG-02: legacy routes/platnosci.js redirects with error and skips email wh
 
   try {
     for (const endpoint of [
-      "/ceea-poznan-admin/platnosci/ksiazki/bo-legacy/wyslano",
-      "/ceea-poznan-admin/platnosci/ksiazki/bo-legacy/usun-przesylke",
-      "/ceea-poznan-admin/platnosci/ksiazki/bo-legacy/anuluj",
-      "/ceea-poznan-admin/platnosci/ksiazki/bo-legacy/faktura",
+      "/ceea-poznan-admin/platnosci/ksiazki/bo-http/wyslano",
+      "/ceea-poznan-admin/platnosci/ksiazki/bo-http/usun-przesylke",
+      "/ceea-poznan-admin/platnosci/ksiazki/bo-http/anuluj",
+      "/ceea-poznan-admin/platnosci/ksiazki/bo-http/faktura",
     ]) {
       const res = await fetch(`${baseUrl}${endpoint}`, {
         method: "POST",
@@ -1034,7 +1250,7 @@ test("BUG-02: legacy routes/platnosci.js redirects with error and skips email wh
       assert.match(loc, /\?error=/, `${endpoint} must redirect with ?error= (got ${loc})`);
       assert.doesNotMatch(loc, /\?success=/, `${endpoint} must NOT redirect with ?success=`);
     }
-    assert.equal(mailCalls.length, 0, "Legacy routes must NOT send confirmation emails when DB updates fail");
+    assert.equal(mailCalls.length, 0, "Admin payment routes must NOT send confirmation emails when DB updates fail");
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

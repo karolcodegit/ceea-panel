@@ -1,0 +1,162 @@
+<section class="adm-module" aria-label="FAQ panelu">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Kategorie · pytania</p><h1>FAQ panelu</h1><p>Treści pomocy dla uczestników.</p></div>
+    <div class="adm-export-actions">
+      <button type="button" class="adm-button" data-open-category-modal>+ Kategoria</button>
+      <button type="button" class="adm-button adm-button-primary" data-open-question-modal>+ Pytanie</button>
+    </div>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Kategorie</h2><span><%= categories.length %> kategorii</span></div>
+    <% if (!categories.length) { %><p class="adm-empty-copy">Brak kategorii.</p><% } else { %>
+      <div class="adm-table-wrap"><table>
+        <thead><tr><th>#</th><th>Nazwa</th><th>Slug</th><th>Opis</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% categories.forEach(function (category) { %>
+            <tr>
+              <td><%= category.sort_order %></td>
+              <td><strong><%= category.title %></strong></td>
+              <td><code><%= category.slug || '—' %></code></td>
+              <td><span class="adm-muted"><%= category.description || '—' %></span></td>
+              <td><span class="adm-status <%= category.is_published ? 'is-ok' : '' %>"><%= category.is_published ? 'opublikowana' : 'szkic' %></span></td>
+              <td class="adm-sponsor-actions">
+                <button type="button" class="adm-button" data-edit-category="<%= category.id %>">Edytuj</button>
+                <form method="POST" action="<%= modulePrefix %>/pomoc/kategorie/<%= category.id %>/usun" data-confirm="Usunąć kategorię wraz z pytaniami?">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <button type="submit" class="adm-button is-danger">Usuń</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Pytania</h2><span><%= questions.length %> pytań</span></div>
+    <% if (!questions.length) { %><p class="adm-empty-copy">Brak pytań.</p><% } else { %>
+      <div class="adm-table-wrap"><table>
+        <thead><tr><th>#</th><th>Pytanie</th><th>Kategoria</th><th>Odpowiedź</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% questions.forEach(function (question) { %>
+            <tr>
+              <td><%= question.sort_order %></td>
+              <td><strong><%= question.question %></strong></td>
+              <td><%= categories.find(function (category) { return category.id === question.category_id; })?.title || '—' %></td>
+              <td><span class="adm-muted"><%= question.answer.length > 120 ? question.answer.slice(0, 120) + '…' : question.answer %></span></td>
+              <td><span class="adm-status <%= question.is_published ? 'is-ok' : '' %>"><%= question.is_published ? 'opublikowane' : 'szkic' %></span></td>
+              <td class="adm-sponsor-actions">
+                <button type="button" class="adm-button" data-edit-question="<%= question.id %>">Edytuj</button>
+                <form method="POST" action="<%= modulePrefix %>/pomoc/pytania/<%= question.id %>/usun" data-confirm="Usunąć pytanie?">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <button type="submit" class="adm-button is-danger">Usuń</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>
+
+<div id="categoryModal" class="adm-preview-modal hidden">
+  <div class="adm-preview-backdrop" data-close-category-modal></div>
+  <div class="adm-preview-dialog adm-sponsor-dialog">
+    <div class="adm-preview-head"><strong id="categoryTitle">Dodaj kategorię</strong><button type="button" class="adm-button" data-close-category-modal>✕</button></div>
+    <form method="POST" action="<%= modulePrefix %>/pomoc/kategorie" class="adm-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="id" id="cId" />
+      <label>Nazwa *<input type="text" name="title" id="cTitle" required /></label>
+      <label>Slug<input type="text" name="slug" id="cSlug" /></label>
+      <label>Opis<input type="text" name="description" id="cDescription" /></label>
+      <label>Ikona<input type="text" name="icon" id="cIcon" /></label>
+      <label>Kolejność<input type="number" name="sort_order" id="cSortOrder" min="0" value="0" /></label>
+      <label class="adm-checkbox"><input type="checkbox" name="is_published" id="cPublished" value="1" checked /> Opublikowana</label>
+      <button type="submit" class="adm-button adm-button-primary">Zapisz</button>
+    </form>
+  </div>
+</div>
+
+<div id="questionModal" class="adm-preview-modal hidden">
+  <div class="adm-preview-backdrop" data-close-question-modal></div>
+  <div class="adm-preview-dialog adm-sponsor-dialog">
+    <div class="adm-preview-head"><strong id="questionTitle">Dodaj pytanie</strong><button type="button" class="adm-button" data-close-question-modal>✕</button></div>
+    <form method="POST" action="<%= modulePrefix %>/pomoc/pytania" class="adm-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="id" id="qId" />
+      <label>Kategoria<select name="category_id" id="qCategory"><option value="">—</option><% categories.forEach(function (category) { %><option value="<%= category.id %>"><%= category.title %></option><% }) %></select></label>
+      <label class="is-wide">Pytanie *<input type="text" name="question" id="qQuestion" required /></label>
+      <label class="is-wide">Odpowiedź *<textarea name="answer" id="qAnswer" rows="4" required></textarea></label>
+      <label>Rodzaj wyróżnienia<select name="callout_kind" id="qCalloutKind"><option value="">Brak</option><option value="info">Info</option><option value="warning">Ostrzeżenie</option><option value="danger">Ważne</option></select></label>
+      <label class="is-wide">Treść wyróżnienia<textarea name="callout_content" id="qCalloutContent" rows="2"></textarea></label>
+      <label>Kolejność<input type="number" name="sort_order" id="qSortOrder" min="0" value="0" /></label>
+      <label class="adm-checkbox"><input type="checkbox" name="is_published" id="qPublished" value="1" checked /> Opublikowane</label>
+      <button type="submit" class="adm-button adm-button-primary">Zapisz</button>
+    </form>
+  </div>
+</div>
+
+<script type="application/json" id="helpCategoriesData"><%- h.safeJson(categories) %></script>
+<script type="application/json" id="helpQuestionsData"><%- h.safeJson(questions) %></script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  const CATEGORIES = JSON.parse(document.getElementById('helpCategoriesData').textContent || '[]');
+  const QUESTIONS = JSON.parse(document.getElementById('helpQuestionsData').textContent || '[]');
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-open-category-modal]')) return openCategoryModal();
+    if (e.target.closest('[data-close-category-modal]')) return closeCategoryModal();
+    if (e.target.closest('[data-open-question-modal]')) return openQuestionModal();
+    if (e.target.closest('[data-close-question-modal]')) return closeQuestionModal();
+    const catBtn = e.target.closest('[data-edit-category]');
+    if (catBtn) return openCategoryModal(catBtn.getAttribute('data-edit-category'));
+    const qBtn = e.target.closest('[data-edit-question]');
+    if (qBtn) return openQuestionModal(qBtn.getAttribute('data-edit-question'));
+  });
+  function openCategoryModal(id) {
+    document.querySelector('#categoryModal form').reset();
+    document.getElementById('cId').value = '';
+    document.getElementById('cPublished').checked = true;
+    if (id) {
+      const category = CATEGORIES.find((item) => String(item.id) === String(id));
+      if (category) {
+        document.getElementById('categoryTitle').textContent = 'Edytuj kategorię';
+        document.getElementById('cId').value = category.id;
+        document.getElementById('cTitle').value = category.title || '';
+        document.getElementById('cSlug').value = category.slug || '';
+        document.getElementById('cDescription').value = category.description || '';
+        document.getElementById('cIcon').value = category.icon || '';
+        document.getElementById('cSortOrder').value = category.sort_order ?? 0;
+        document.getElementById('cPublished').checked = !!category.is_published;
+      }
+    } else document.getElementById('categoryTitle').textContent = 'Dodaj kategorię';
+    document.getElementById('categoryModal').classList.remove('hidden');
+  }
+  function closeCategoryModal() { document.getElementById('categoryModal').classList.add('hidden'); }
+
+  function openQuestionModal(id) {
+    document.querySelector('#questionModal form').reset();
+    document.getElementById('qId').value = '';
+    document.getElementById('qPublished').checked = true;
+    if (id) {
+      const question = QUESTIONS.find((item) => String(item.id) === String(id));
+      if (question) {
+        document.getElementById('questionTitle').textContent = 'Edytuj pytanie';
+        document.getElementById('qId').value = question.id;
+        document.getElementById('qCategory').value = question.category_id || '';
+        document.getElementById('qQuestion').value = question.question || '';
+        document.getElementById('qAnswer').value = question.answer || '';
+        document.getElementById('qCalloutKind').value = question.callout_kind || '';
+        document.getElementById('qCalloutContent').value = question.callout_content || '';
+        document.getElementById('qSortOrder').value = question.sort_order ?? 0;
+        document.getElementById('qPublished').checked = !!question.is_published;
+      }
+    } else document.getElementById('questionTitle').textContent = 'Dodaj pytanie';
+    document.getElementById('questionModal').classList.remove('hidden');
+  }
+  function closeQuestionModal() { document.getElementById('questionModal').classList.add('hidden'); }
+</script>

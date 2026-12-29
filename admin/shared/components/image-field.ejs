@@ -1,0 +1,57 @@
+<%
+  const fieldName = name;
+  const fieldId = (typeof id !== "undefined" && id) ? id : name;
+  const fieldLabel = (typeof label !== "undefined" && label) ? label : "Zdjęcie";
+  const fieldValue = (typeof value !== "undefined" && value) ? value : "";
+  const fieldFolder = (typeof folder !== "undefined" && folder) ? folder : "ceea";
+  const fieldFit = (typeof fit !== "undefined" && fit) ? fit : "cover";
+  const fieldEmpty = (typeof emptyLabel !== "undefined" && emptyLabel) ? emptyLabel : "Brak zdjęcia";
+  const fieldFilled = (typeof filledLabel !== "undefined" && filledLabel) ? filledLabel : "Zdjęcie ustawione";
+  const fieldRemove = (typeof removeLabel !== "undefined" && removeLabel) ? removeLabel : "Usuń zdjęcie";
+  const fieldWide = typeof wide === "undefined" ? true : !!wide;
+  const canUpload = !!(locals.cloudName && locals.uploadPreset);
+%>
+<div
+  class="adm-image-field<%= fieldWide ? ' is-wide' : '' %>"
+  data-adm-image-field
+  data-folder="<%= fieldFolder %>"
+  data-fit="<%= fieldFit %>"
+  data-empty="<%= fieldEmpty %>"
+  data-filled="<%= fieldFilled %>"
+  data-remove="<%= fieldRemove %>"
+>
+  <span class="adm-image-field-label"><%= fieldLabel %></span>
+  <div class="adm-image-field-row">
+    <div class="adm-image-field-thumb<%= fieldFit === 'contain' ? ' is-contain' : '' %>" data-adm-image-thumb>
+      <span class="adm-image-field-empty"><%= fieldEmpty %></span>
+    </div>
+    <div class="adm-image-field-controls">
+      <div class="adm-image-field-actions">
+        <% if (canUpload) { %>
+          <button type="button" class="adm-button" data-adm-image-upload>⬆ Wgraj do Cloudinary</button>
+          <button type="button" class="adm-button" data-adm-image-replace hidden>Podmień</button>
+        <% } %>
+        <button type="button" class="adm-button is-danger" data-adm-image-remove hidden><%= fieldRemove %></button>
+        <span class="adm-image-field-status" data-adm-image-status><%= fieldEmpty %></span>
+      </div>
+      <% if (!canUpload) { %>
+        <p class="adm-image-field-hint">Upload Cloudinary jest niedostępny — możesz wkleić URL poniżej.</p>
+      <% } %>
+      <details class="adm-image-field-advanced">
+        <summary>Zaawansowane: URL</summary>
+        <label>
+          URL
+          <input
+            type="text"
+            name="<%= fieldName %>"
+            id="<%= fieldId %>"
+            value="<%= fieldValue %>"
+            placeholder="https://res.cloudinary.com/…"
+            data-adm-image-input
+            autocomplete="off"
+          />
+        </label>
+      </details>
+    </div>
+  </div>
+</div>

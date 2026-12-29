@@ -105,7 +105,7 @@
             <% } %>
 
             <% if (order.canCancel) { %>
-              <form method="POST" action="/ksiazki/<%= order.id %>/anuluj" onsubmit="return confirm('Anulować to zamówienie książek? Tej operacji nie można cofnąć w panelu.')">
+              <form method="POST" action="/ksiazki/<%= order.id %>/anuluj" data-confirm="Anulować to zamówienie książek? Tej operacji nie można cofnąć w panelu.">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                 <button type="submit" class="inline-flex items-center px-3.5 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700">
                   Anuluj zamówienie
@@ -114,13 +114,14 @@
             <% } %>
 
             <%# ── Pasek płatności (zamówienie czeka + link tpay) ── %>
-            <% if (order.status === 'awaiting_transfer' && order.resumeUrl) { %>
+            <% const safeResumeUrl = typeof order.resumeUrl === 'string' && /^https?:\/\//i.test(order.resumeUrl.trim()) ? order.resumeUrl.trim() : null; %>
+            <% if (order.status === 'awaiting_transfer' && safeResumeUrl) { %>
               <div class="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <svg class="w-5 h-5 text-amber-500 dark:text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <p class="flex-1 min-w-40 text-sm font-medium text-amber-800 dark:text-amber-200">
                   To zamówienie czeka na płatność — książki wyślemy zaraz po zaksięgowaniu wpłaty.
                 </p>
-                <a href="<%= order.resumeUrl %>"
+                <a href="<%= safeResumeUrl %>" rel="noopener noreferrer"
                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors shrink-0">
                   Dokończ płatność
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>

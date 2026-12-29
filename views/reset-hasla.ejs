@@ -84,7 +84,7 @@
             </button>
           </form>
 
-          <script>
+          <script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
             document.getElementById("form-reset").addEventListener("submit", function (e) {
               var p1 = document.getElementById("password").value;
               var p2 = document.getElementById("password2").value;

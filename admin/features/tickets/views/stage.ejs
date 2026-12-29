@@ -1,0 +1,95 @@
+<section class="adm-module" aria-label="Zgłoszenia z czatu">
+  <header class="adm-module-header">
+    <div>
+      <p class="adm-kicker">Czat AI „Edzio” · eskalacje</p>
+      <h1>Zgłoszenia z czatu</h1>
+      <p>Sprawy z ceea.org.pl, na które asystent nie odpowiedział i przekazał człowiekowi.</p>
+    </div>
+    <div class="adm-export-actions">
+      <a class="adm-button <%= !query.status ? 'adm-button-primary' : '' %>" href="<%= modulePrefix %>/zgloszenia">Wszystkie</a>
+      <% Object.entries(statuses).forEach(function ([key, label]) { %>
+        <a class="adm-button <%= query.status === key ? 'adm-button-primary' : '' %>" href="<%= modulePrefix %>/zgloszenia?status=<%= key %>"><%= label %></a>
+      <% }) %>
+    </div>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+  <% if (error) { %>
+    <p class="adm-notice is-alert"><%= error %></p>
+  <% } %>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title">
+      <h2>Lista zgłoszeń</h2>
+      <span><%= tickets.length %> <%= h.plural(tickets.length, "zgłoszenie", "zgłoszenia", "zgłoszeń") %></span>
+    </div>
+
+    <% if (!tickets.length) { %>
+      <p class="adm-empty-copy">Brak zgłoszeń dla wybranego filtra.</p>
+    <% } else { %>
+      <div class="adm-notification-list">
+        <% tickets.forEach(function (t) { %>
+          <article class="adm-notification <%= t.status === 'new' ? 'is-unread' : '' %>">
+            <div class="adm-notification-target" style="flex:1;min-width:0">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px">
+                <span class="adm-status <%= t.status === 'resolved' ? 'is-ok' : (t.status === 'new' ? 'is-warn' : '') %>">
+                  <%= statuses[t.status] || t.status || 'Nowe' %>
+                </span>
+                <time><%= h.formatDateTime(t.created_at) %></time>
+              </div>
+              <strong><%= t.question %></strong>
+              <p>
+                Kontakt:
+                <% if (t.contact) { %>
+                  <% if (h.isValidEmail(t.contact)) { %>
+                    <a href="mailto:<%= encodeURIComponent(String(t.contact).trim()) %>" style="text-decoration:underline"><%= t.contact %></a>
+                  <% } else { %>
+                    <%= t.contact %>
+                  <% } %>
+                <% } else { %>
+                  brak
+                <% } %>
+                · Przydzielone do: <%= t.assigned_to || '—' %>
+                <% if (t.escalate_reason) { %> · Powód: <%= t.escalate_reason %><% } %>
+              </p>
+              <% if (t.resolution_note) { %>
+                <p>Notatka: <%= t.resolution_note %></p>
+              <% } %>
+              <% if (Array.isArray(t.transcript) && t.transcript.length) { %>
+                <details style="margin-top:8px">
+                  <summary style="cursor:pointer;font-size:12px;color:var(--muted)">
+                    Transkrypt rozmowy (<%= t.transcript.length %> wiad.)
+                  </summary>
+                  <div style="margin-top:8px;display:grid;gap:6px;font-size:12.5px">
+                    <% t.transcript.forEach(function (m) { %>
+                      <p style="margin:0">
+                        <strong><%= m.role === 'user' ? 'Użytkownik' : 'Edzio' %>:</strong>
+                        <%= m.content %>
+                      </p>
+                    <% }) %>
+                  </div>
+                </details>
+              <% } %>
+            </div>
+            <div class="adm-sponsor-actions" style="flex-direction:column;align-items:flex-end">
+              <% if (t.status === 'new') { %>
+                <form method="POST" action="<%= modulePrefix %>/zgloszenia/<%= t.id %>/assign">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <button type="submit" class="adm-button adm-button-primary">Przyjmij</button>
+                </form>
+              <% } %>
+              <% if (t.status !== 'resolved') { %>
+                <form method="POST" action="<%= modulePrefix %>/zgloszenia/<%= t.id %>/resolve" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center" data-confirm="Oznaczyć jako rozwiązane?">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <input type="text" name="note" placeholder="Notatka (opcjonalnie)" style="max-width:190px" />
+                  <button type="submit" class="adm-button">Rozwiązane</button>
+                </form>
+              <% } %>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</section>

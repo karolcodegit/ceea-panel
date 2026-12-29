@@ -1,0 +1,151 @@
+<section class="adm-module" aria-label="Ustawienia">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Firma · klucze · kopie</p><h1>Ustawienia</h1><p>Dane firmy, klucze API i eksport danych.</p></div>
+    <% if (isSuperUser) { %>
+      <div class="adm-export-actions">
+        <a class="adm-button" href="<%= modulePrefix %>/ustawienia/eksport">Eksport backupu JSON</a>
+      </div>
+    <% } %>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <section class="adm-panel adm-form-panel">
+    <div class="adm-panel-title"><h2>Dane firmy</h2><% if (!isSuperUser) { %><span>Tylko odczyt</span><% } %></div>
+    <% if (isSuperUser) { %>
+    <form method="POST" action="<%= modulePrefix %>/ustawienia/firma" class="adm-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+    <% } else { %>
+    <p class="adm-muted">Edycja danych firmy i numeru konta wymaga uprawnień super admina.</p>
+    <fieldset disabled style="border:0;padding:0;margin:0"><div class="adm-detail-form">
+    <% } %>
+      <label>Nazwa firmy<input type="text" name="name_company" value="<%= company?.name_company || '' %>" /></label>
+      <label>Email<input type="email" name="email" value="<%= company?.email || '' %>" /></label>
+      <label class="is-wide">Opis<textarea name="description" rows="3"><%= company?.description || '' %></textarea></label>
+      <label>Ulica<input type="text" name="street" value="<%= company?.street || '' %>" /></label>
+      <label>Numer domu<input type="text" name="number_home" value="<%= company?.number_home || '' %>" /></label>
+      <label>Kod pocztowy<input type="text" name="zip_code" value="<%= company?.zip_code || '' %>" /></label>
+      <label>Miasto<input type="text" name="city" value="<%= company?.city || '' %>" /></label>
+      <label>REGON<input type="text" name="regon" value="<%= company?.regon || '' %>" /></label>
+      <label>NIP<input type="text" name="nip" value="<%= company?.nip || '' %>" /></label>
+      <label>KRS<input type="text" name="krs" value="<%= company?.krs || '' %>" /></label>
+      <label>Nazwa konta bankowego<input type="text" name="bank_account_name" value="<%= company?.bank_account_name || '' %>" /></label>
+      <label>Numer konta<input type="text" name="bank_account" value="<%= company?.bank_account || '' %>" /></label>
+      <label>Facebook<input type="text" name="facebook" value="<%= company?.facebook || '' %>" /></label>
+      <label>YouTube<input type="text" name="youtube" value="<%= company?.youtube || '' %>" /></label>
+      <label class="is-wide">Godziny otwarcia<input type="text" name="opening_hours" value="<%= company?.opening_hours || '' %>" /></label>
+      <% if (isSuperUser) { %>
+        <button type="submit" class="adm-button adm-button-primary">Zapisz dane firmy</button>
+      <% } %>
+    <% if (isSuperUser) { %>
+    </form>
+    <% } else { %>
+    </div></fieldset>
+    <% } %>
+  </section>
+
+  <% if (isSuperUser) { %>
+    <section class="adm-panel adm-table-panel">
+      <div class="adm-panel-title"><h2>Klucze API</h2><span><%= keys.length %> kluczy</span></div>
+      <% if (!keys.length) { %><p class="adm-empty-copy">Brak zapisanych kluczy.</p><% } else { %>
+        <div class="adm-table-wrap"><table>
+          <thead><tr><th>Usługa</th><th>Nazwa</th><th>Wartość</th><th>Wygasa</th><th>Akcje</th></tr></thead>
+          <tbody>
+            <% keys.forEach(function (key) { %>
+              <tr>
+                <td><%= key.service %></td>
+                <td><strong><%= key.key_name %></strong><% if (key.alias) { %><small><%= key.alias %></small><% } %></td>
+                <td><code><%= key.masked %></code></td>
+                <td><%= key.expires_at ? h.formatDate(key.expires_at) : '—' %></td>
+                <td>
+                  <div class="adm-sponsor-actions">
+                    <button type="button" class="adm-button" data-reveal-key="<%= key.id %>">Pokaż</button>
+                    <form method="POST" action="<%= modulePrefix %>/ustawienia/klucze/<%= key.id %>/usun" data-confirm="Usunąć klucz <%= key.key_name %>?">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <button type="submit" class="adm-button is-danger">Usuń</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table></div>
+      <% } %>
+    </section>
+
+    <section class="adm-panel adm-form-panel">
+      <div class="adm-panel-title"><h2>Dodaj klucz</h2></div>
+      <form method="POST" action="<%= modulePrefix %>/ustawienia/klucze" class="adm-detail-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <label>Usługa<input type="text" name="service" placeholder="np. Cloudinary" required /></label>
+        <label>Nazwa klucza<input type="text" name="key_name" placeholder="API_KEY" required /></label>
+        <label>Wartość<input type="password" name="value" required /></label>
+        <label>Alias<input type="text" name="alias" /></label>
+        <label>Wygasa<input type="date" name="expires_at" /></label>
+        <label>Cel użycia<select name="targets"><option value="gatsby">Gatsby</option><option value="github">GitHub</option><option value="northflank">Northflank</option><option value="netlify">Netlify</option><option value="nodejs">Node.js</option></select></label>
+        <button type="submit" class="adm-button adm-button-primary">Dodaj klucz</button>
+      </form>
+    </section>
+  <% } %>
+</section>
+
+<div id="keyRevealModal" class="adm-preview-modal hidden" role="dialog" aria-modal="true" aria-labelledby="keyRevealTitle">
+  <div class="adm-preview-backdrop" id="keyRevealBackdrop"></div>
+  <div class="adm-preview-dialog adm-sponsor-dialog">
+    <div class="adm-preview-head">
+      <strong id="keyRevealTitle">Wartość klucza API</strong>
+      <button type="button" class="adm-button" id="keyRevealClose">✕</button>
+    </div>
+    <div class="adm-detail-form">
+      <label class="is-wide">Skopiuj wartość i zamknij okno
+        <input type="text" id="keyRevealValue" readonly autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="adm-sponsor-actions">
+        <button type="button" class="adm-button adm-button-primary" id="keyRevealCopy">Kopiuj do schowka</button>
+        <button type="button" class="adm-button" id="keyRevealDone">Zamknij</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  (function () {
+    const PREFIX = <%- h.safeJson(modulePrefix) %>;
+    const modal = document.getElementById('keyRevealModal');
+    const valueInput = document.getElementById('keyRevealValue');
+    const copyBtn = document.getElementById('keyRevealCopy');
+
+    function closeKeyModal() {
+      valueInput.value = '';
+      modal.classList.add('hidden');
+      copyBtn.textContent = 'Kopiuj do schowka';
+    }
+
+    document.getElementById('keyRevealClose').addEventListener('click', closeKeyModal);
+    document.getElementById('keyRevealDone').addEventListener('click', closeKeyModal);
+    document.getElementById('keyRevealBackdrop').addEventListener('click', closeKeyModal);
+    copyBtn.addEventListener('click', async function () {
+      if (!valueInput.value) return;
+      await navigator.clipboard.writeText(valueInput.value);
+      copyBtn.textContent = 'Skopiowano!';
+    });
+
+    document.addEventListener('click', async function (e) {
+      const btn = e.target.closest('[data-reveal-key]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-reveal-key');
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      const response = await fetch(PREFIX + '/ustawienia/klucze/' + encodeURIComponent(id) + '/wartosc', {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': csrf },
+        cache: 'no-store',
+      });
+      const data = await response.json();
+      if (!data.ok) return alert(data.error || 'Nie udało się odsłonić klucza.');
+      valueInput.value = data.value || '';
+      modal.classList.remove('hidden');
+      valueInput.select();
+    });
+  })();
+</script>

@@ -1,7 +1,7 @@
 // Rejestr modułów panelu admina.
-// Nowy moduł = nowy wpis tutaj + route w routes/admin.js + widok w views/
+// Nowy moduł = nowy wpis tutaj + moduł w admin/server/modules/ + widok w admin/features/
 // status: "ready" (gotowe) | "beta" (testowo) | "wip" (w budowie – ukrywa się przed zwykłymi adminami)
-// hidden: true, // tylko dla headera — nie rysuj w menu ani na dashboardzie
+// hidden: true, // nie rysuj w głównym menu modułów
 module.exports = [
   {
     key: "home",
@@ -18,15 +18,6 @@ module.exports = [
     path: "/ustawienia",
     icon: "settings",
     desc: "Konfiguracja panelu administratora i dane firmy",
-    status: "ready",
-    hidden: true,
-  },
-  {
-    key: "dashboard2",
-    name: "Dashboard 2",
-    path: "/dashboard2",
-    icon: "home",
-    desc: "Podgląd Admin V2 — kolejka płatności i uczestnik",
     status: "ready",
     hidden: true,
   },

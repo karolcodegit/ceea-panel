@@ -44,10 +44,11 @@ const ALIASES = {
   label_ready: "label_ready",
   "label-ready": "label_ready",
   etykieta: "label_ready",
-  shipment_sent: "shipment_sent",
-  "shipment-sent": "shipment_sent",
-  wysylka: "shipment_sent",
-  "wysyłka": "shipment_sent",
+  shipment_preparing: "shipment_preparing",
+  shipment_sent: "shipment_preparing",
+  "shipment-sent": "shipment_preparing",
+  wysylka: "shipment_preparing",
+  "wysyłka": "shipment_preparing",
   shipment_canceled: "shipment_canceled",
   "shipment-canceled": "shipment_canceled",
   przesylka: "shipment_canceled",
@@ -62,6 +63,9 @@ const ALIASES = {
   admin_setup: "admin_setup",
   "admin-setup": "admin_setup",
   setup2fa: "admin_setup",
+  chat_code: "chat_code",
+  transfer_booked: "transfer_booked",
+  ship_parcel: "ship_parcel",
 };
 
 function cleanHeaderValue(value) {

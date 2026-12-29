@@ -20,5 +20,13 @@ function toggleFaq(button) {
   }
   
   function scrollToSection(id) {
-    document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const target = document.getElementById(id);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  document.addEventListener('click', function (e) {
+    const faqBtn = e.target.closest('[data-faq-toggle]');
+    if (faqBtn) return toggleFaq(faqBtn);
+    const scrollBtn = e.target.closest('[data-scroll-section]');
+    if (scrollBtn) return scrollToSection(scrollBtn.getAttribute('data-scroll-section'));
+  });

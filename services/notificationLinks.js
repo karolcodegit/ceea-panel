@@ -1,5 +1,6 @@
 // services/notificationLinks.js — docelowy URL powiadomienia w panelu admina.
 const { ADMIN_PREFIX } = require("../middleware/auth");
+const { sanitizeRelativeOrHttpUrl, isSafeHttpUrl } = require("../utils/safeUrl");
 
 const TYPE_PATHS = {
   book: "/platnosci?type=books",
@@ -58,10 +59,13 @@ function isGenericLink(link, prefix) {
 function withPrefix(link, prefix) {
   const base = prefix || "";
   if (!link) return `${base}/powiadomienia`;
-  if (/^https?:\/\//i.test(link)) return link;
-  if (base && (link === base || link.startsWith(`${base}/`) || link.startsWith(`${base}?`))) return link;
-  if (link.startsWith("/")) return `${base}${link}`;
-  return `${base}/${link}`;
+  const trimmed = String(link).trim();
+  const safe = sanitizeRelativeOrHttpUrl(trimmed);
+  if (!safe) return `${base}/powiadomienia`;
+  if (isSafeHttpUrl(safe)) return safe;
+  if (base && (safe === base || safe.startsWith(`${base}/`) || safe.startsWith(`${base}?`))) return safe;
+  if (safe.startsWith("/")) return `${base}${safe}`;
+  return `${base}/${safe}`;
 }
 
 function pathForType(type) {
@@ -70,12 +74,14 @@ function pathForType(type) {
 
 function notificationHref(notification, prefix = ADMIN_PREFIX) {
   const link = notification && notification.link;
-  if (!isGenericLink(link, prefix)) return withPrefix(String(link).trim(), prefix);
+  const safe = link ? sanitizeRelativeOrHttpUrl(String(link).trim()) : null;
+  if (safe && !isGenericLink(safe, prefix)) return withPrefix(safe, prefix);
   return withPrefix(pathForType(notification && notification.type), prefix);
 }
 
 function defaultNotificationLink(type, link) {
-  if (!isGenericLink(link, ADMIN_PREFIX)) return withPrefix(String(link).trim(), ADMIN_PREFIX);
+  const safe = link ? sanitizeRelativeOrHttpUrl(String(link).trim()) : null;
+  if (safe && !isGenericLink(safe, ADMIN_PREFIX)) return withPrefix(safe, ADMIN_PREFIX);
   return withPrefix(pathForType(type), ADMIN_PREFIX);
 }
 

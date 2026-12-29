@@ -1,4 +1,7 @@
 const secrets = require("./secrets");
+const { sanitizeHttpUrl } = require("../utils/safeUrl");
+
+const KEY_NAME_RE = /^[A-Z0-9_.-]+$/;
 
 async function listKeys(supabase) {
   const { data, error } = await supabase
@@ -40,8 +43,8 @@ async function saveCompany(supabase, body) {
     krs: clean(body.krs),
     bank_account_name: clean(body.bank_account_name),
     bank_account: clean(body.bank_account),
-    facebook: clean(body.facebook),
-    youtube: clean(body.youtube),
+    facebook: clean(body.facebook) ? sanitizeHttpUrl(clean(body.facebook)) : null,
+    youtube: clean(body.youtube) ? sanitizeHttpUrl(clean(body.youtube)) : null,
     opening_hours: clean(body.opening_hours),
     updated_at: new Date().toISOString(),
   };
@@ -56,6 +59,9 @@ async function addKey(supabase, body, email) {
   const keyName = clean(body.key_name, 120).toUpperCase().replace(/\s+/g, "_");
   const value = body.value || "";
   if (!service || !keyName || !value) throw new Error("Uzupełnij usługę, nazwę i wartość klucza.");
+  if (!KEY_NAME_RE.test(keyName)) {
+    throw new Error("Nazwa klucza może zawierać wyłącznie litery A-Z, cyfry oraz znaki _ . -");
+  }
   const { error } = await supabase.from("admin_api_keys").insert({
     service,
     key_name: keyName,

@@ -1,0 +1,35 @@
+<nav class="adm-mobile-nav" aria-label="Nawigacja mobilna">
+  <a href="<%= locals.adminHomePath || '/pulpit' %>" class="<%= active === 'home' ? 'is-active' : '' %>"><%- include('../../shared/components/icon', { name: 'home' }) %><span>Pulpit</span></a>
+  <a href="<%= adminPrefix %>/platnosci"><%- include('../../shared/components/icon', { name: 'payments' }) %><span>Płatności</span></a>
+  <a href="<%= adminPrefix %>/maile"><%- include('../../shared/components/icon', { name: 'mail' }) %><span>Maile</span></a>
+  <button type="button" data-adm-drawer-open><%- include('../../shared/components/icon', { name: 'menu' }) %><span>Menu</span></button>
+</nav>
+
+<div class="adm-drawer-backdrop" data-adm-drawer-backdrop hidden></div>
+<aside class="adm-drawer" data-adm-drawer aria-hidden="true" aria-label="Pełne menu">
+  <div class="adm-drawer-head">
+    <img class="adm-logo-light" src="/images/logo-header-color-black.png" alt="CEEA" />
+    <img class="adm-logo-dark" src="/images/logo-header.png" alt="CEEA" />
+    <button type="button" class="adm-icon-button" data-adm-drawer-close aria-label="Zamknij menu"><%- include('../../shared/components/icon', { name: 'close' }) %></button>
+  </div>
+  <nav class="adm-drawer-nav">
+    <% (locals.navGroups || []).forEach(function (group) { %>
+      <p class="adm-nav-label"><%= group.label %></p>
+      <% group.items.forEach(function (item) { %>
+        <% if (item.comingSoon) { %>
+          <span class="is-disabled"><%= item.label %><small>wkrótce</small></span>
+        <% } else { %>
+          <a href="<%= item.href %>" class="<%= active === item.id ? 'is-active' : '' %>"><%= item.label %></a>
+        <% } %>
+      <% }) %>
+    <% }) %>
+    <%- include('resources-nav') %>
+  </nav>
+  <div class="adm-drawer-foot">
+    <a href="<%= adminPrefix %>/profil">Profil</a>
+    <a href="<%= adminPrefix %>/ustawienia">Ustawienia</a>
+    <% if (locals.adminUser && adminUser.isSuper) { %>
+      <a href="<%= adminPrefix %>/pulpit-legacy">Pulpit ownerski</a>
+    <% } %>
+  </div>
+</aside>

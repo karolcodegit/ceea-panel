@@ -1,0 +1,98 @@
+<section class="adm-module" aria-label="Faktury do wystawienia">
+  <header class="adm-module-header">
+    <div>
+      <p class="adm-kicker">Dokumenty · KSeF</p>
+      <h1>Faktury do wystawienia</h1>
+      <p>Tylko status „do wystawienia” (brak faktury, klucz missing).</p>
+    </div>
+    <a class="adm-button" href="<%= modulePrefix %>/faktury">Wszystkie faktury</a>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <div class="adm-summary-strip">
+    <div><span>Do wystawienia</span><strong><%= summary.count %></strong></div>
+    <div><span>Suma</span><strong><%= h.formatMoney(summary.amount) %></strong></div>
+  </div>
+
+  <form class="adm-filter-bar" method="GET" action="<%= modulePrefix %>/faktury/do-wystawienia">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Szukaj nazwy, NIP, email…" />
+    <select name="courseId" aria-label="Kurs">
+      <option value="">Wszystkie kursy</option>
+      <% courses.forEach(function (course) { %><option value="<%= course.course_id %>" <%= String(query.courseId || '') === String(course.course_id) ? 'selected' : '' %>><%= course.title %></option><% }) %>
+    </select>
+    <button class="adm-button adm-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Do wystawienia</h2><span><%= items.length %> pozycji</span></div>
+    <% if (!items.length) { %>
+      <p class="adm-empty-copy">Brak faktur oczekujących na wystawienie.</p>
+    <% } else { %>
+      <div class="adm-table-wrap"><table>
+        <thead>
+          <tr>
+            <th>Uczestnik</th>
+            <th>Nabywca</th>
+            <th>NIP</th>
+            <th>Kurs</th>
+            <th>Kwota</th>
+            <th>Status</th>
+            <th>Akcje</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% items.forEach(function (item) { %>
+            <tr>
+              <td>
+                <strong><%= item.participant %></strong>
+                <small><%= item.email %></small>
+              </td>
+              <td><%= item.buyerName || '—' %></td>
+              <td><%= item.nip || '—' %></td>
+              <td>
+                <%= item.course || '—' %>
+                <small><%= item.orderNumber %></small>
+              </td>
+              <td><%= h.formatMoney(item.amount) %></td>
+              <td><span class="adm-status"><%= item.invoiceStatusLabel %></span></td>
+              <td>
+                <div class="adm-sponsor-actions">
+                  <button
+                    type="button"
+                    class="adm-button adm-button-primary"
+                    data-open-invoice-modal
+                    data-payment-id="<%= item.id %>"
+                    data-action="<%= modulePrefix %><%= item.createAction || ('/faktury/' + encodeURIComponent(item.id) + '/faktura') %>"
+                    data-buyer-name="<%= item.buyerName || '' %>"
+                    data-nip="<%= item.nip || '' %>"
+                    data-address="<%= item.address || '' %>"
+                  >Generuj</button>
+                  <a class="adm-table-link" href="<%= modulePrefix %><%= item.href %>">Otwórz →</a>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>
+
+<div id="invoiceModal" class="adm-preview-modal hidden">
+  <div class="adm-preview-backdrop" data-close-invoice-modal></div>
+  <div class="adm-preview-dialog adm-sponsor-dialog">
+    <div class="adm-preview-head"><strong>Dane do faktury</strong><button type="button" class="adm-button" data-close-invoice-modal aria-label="Zamknij">✕</button></div>
+    <form method="POST" action="" class="adm-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="back" value="pending" />
+      <label>Nazwa / Firma<input type="text" name="buyerName" id="mName" required /></label>
+      <label>Adres<textarea name="buyerAddress" id="mAddress" rows="3"></textarea></label>
+      <label>NIP<input type="text" name="buyerNip" id="mNip" /></label>
+      <button type="submit" class="adm-button adm-button-primary">Generuj fakturę PDF</button>
+    </form>
+  </div>
+</div>
+
+<script src="/admin-assets/shared/scripts/invoice-modal.js" defer></script>

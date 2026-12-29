@@ -7,14 +7,12 @@ const ejs = require("ejs");
 const { sanitizeEmailHtml } = require("../email/sanitizeHtml");
 const { renderEmail, safeHref } = require("../email/layout");
 const { getTemplate, getTemplateDefaults, renderTemplate } = require("../email");
-const { helpers: mailHelpers } = require("../../routes/maile");
-const viewHelpers = require("../../admin-v2/server/view-helpers");
+const mailHelpers = require("../mailHelpers");
+const viewHelpers = require("../../admin/server/view-helpers");
 
 const ROOT = path.resolve(__dirname, "../..");
-const V2_MAIL_VIEW = path.join(ROOT, "admin-v2/features/mail/views/stage.ejs");
-const LEGACY_MAIL_VIEW = path.join(ROOT, "views/admin-maile.ejs");
-const V2_MAIL_MODULE = path.join(ROOT, "admin-v2/server/modules/mail.js");
-const LEGACY_MAIL_ROUTE = path.join(ROOT, "routes/maile.js");
+const ADMIN_MAIL_VIEW = path.join(ROOT, "admin/features/mail/views/stage.ejs");
+const ADMIN_MAIL_MODULE = path.join(ROOT, "admin/server/modules/mail.js");
 
 test("SEC-04 sanitizeEmailHtml: preserves benign Quill and rich email formatting", () => {
   const input = [
@@ -213,6 +211,7 @@ test("SEC-04 template access control: public renderTemplate/getTemplateDefaults 
     "setup2fa",
     "label_ready",
     "shipment_sent",
+    "shipment_preparing",
     "shipment_canceled",
     "order_canceled",
     "course_removed",
@@ -240,8 +239,8 @@ test("SEC-04 template access control: public renderTemplate/getTemplateDefaults 
   assert.throws(() => getTemplate("password", { allowTransactional: false }), /Nieznany szablon maila/);
 });
 
-test("SEC-04 preview iframes: both admin-v2 and legacy views lock previewFrame with strict sandbox", async () => {
-  const v2Html = await ejs.renderFile(V2_MAIL_VIEW, {
+test("SEC-04 preview iframe: admin mail view locks previewFrame with strict sandbox", async () => {
+  const html = await ejs.renderFile(ADMIN_MAIL_VIEW, {
     templates: [
       { key: "invite", name: "Zaproszenie", description: "Opis", icon: "✉️" },
       { key: "custom", name: "Własna treść", description: "HTML", icon: "✏️" },
@@ -261,27 +260,17 @@ test("SEC-04 preview iframes: both admin-v2 and legacy views lock previewFrame w
     h: viewHelpers,
   });
 
-  const v2IframeMatch = v2Html.match(/<iframe\b[^>]*id="previewFrame"[^>]*>/i);
-  assert.ok(v2IframeMatch, "expected #previewFrame in admin-v2 mail stage view");
-  const v2IframeTag = v2IframeMatch[0];
-  assert.match(v2IframeTag, /\bsandbox=""/);
-  assert.match(v2IframeTag, /\breferrerpolicy="no-referrer"/);
-  assert.equal(/allow-scripts/i.test(v2IframeTag), false);
-  assert.equal(/allow-same-origin/i.test(v2IframeTag), false);
-  assert.match(v2Html, /frame\.setAttribute\("sandbox",\s*""\)/);
-
-  const legacySource = fs.readFileSync(LEGACY_MAIL_VIEW, "utf8");
-  const legacyIframeMatch = legacySource.match(/<iframe\b[\s\S]*?id="previewFrame"[\s\S]*?>/i);
-  assert.ok(legacyIframeMatch, "expected #previewFrame in legacy views/admin-maile.ejs");
-  const legacyIframeTag = legacyIframeMatch[0];
-  assert.match(legacyIframeTag, /\bsandbox=""/);
-  assert.match(legacyIframeTag, /\breferrerpolicy="no-referrer"/);
-  assert.equal(/allow-scripts/i.test(legacyIframeTag), false);
-  assert.equal(/allow-same-origin/i.test(legacyIframeTag), false);
-  assert.match(legacySource, /frame\.setAttribute\("sandbox",\s*""\)/);
+  const iframeMatch = html.match(/<iframe\b[^>]*id="previewFrame"[^>]*>/i);
+  assert.ok(iframeMatch, "expected #previewFrame in admin mail stage view");
+  const iframeTag = iframeMatch[0];
+  assert.match(iframeTag, /\bsandbox=""/);
+  assert.match(iframeTag, /\breferrerpolicy="no-referrer"/);
+  assert.equal(/allow-scripts/i.test(iframeTag), false);
+  assert.equal(/allow-same-origin/i.test(iframeTag), false);
+  assert.match(html, /frame\.setAttribute\("sandbox",\s*""\)/);
 });
 
-test("SEC-04 mail routes: parseValues is safe and both mail routers enforce allowTransactional: false", () => {
+test("SEC-04 mail routes: parseValues is safe and admin mail router enforces allowTransactional: false", () => {
   assert.deepEqual(mailHelpers.parseValues({ values: { body: "<p>ok</p>" } }), { body: "<p>ok</p>" });
   assert.deepEqual(mailHelpers.parseValues({ values: '{"body":"<p>ok</p>"}' }), { body: "<p>ok</p>" });
   assert.deepEqual(mailHelpers.parseValues({ values: "[1,2,3]" }), {});
@@ -289,16 +278,9 @@ test("SEC-04 mail routes: parseValues is safe and both mail routers enforce allo
   assert.deepEqual(mailHelpers.parseValues({ values: '"scalar"' }), {});
   assert.deepEqual(mailHelpers.parseValues({ values: "{invalid" }), {});
 
-  const v2RouteSrc = fs.readFileSync(V2_MAIL_MODULE, "utf8");
-  const legacyRouteSrc = fs.readFileSync(LEGACY_MAIL_ROUTE, "utf8");
-
-  for (const [name, src] of [
-    ["admin-v2/server/modules/mail.js", v2RouteSrc],
-    ["routes/maile.js", legacyRouteSrc],
-  ]) {
-    assert.match(src, /getTemplateDefaults\([^)]*\{\s*allowTransactional:\s*false\s*\}/, `${name} template-data must disallow transactional templates`);
-    assert.match(src, /getTemplate\([^)]*\{\s*allowTransactional:\s*false\s*\}/, `${name} POST /maile must disallow transactional templates`);
-    const previewAllowMatches = src.match(/allowTransactional:\s*false/g) || [];
-    assert.ok(previewAllowMatches.length >= 4, `${name} should enforce allowTransactional: false across template-data, preview, and send`);
-  }
+  const routeSrc = fs.readFileSync(ADMIN_MAIL_MODULE, "utf8");
+  assert.match(routeSrc, /getTemplateDefaults\([^)]*\{\s*allowTransactional:\s*false\s*\}/, "admin/server/modules/mail.js template-data must disallow transactional templates");
+  assert.match(routeSrc, /getTemplate\([^)]*\{\s*allowTransactional:\s*false\s*\}/, "admin/server/modules/mail.js POST /maile must disallow transactional templates");
+  const previewAllowMatches = routeSrc.match(/allowTransactional:\s*false/g) || [];
+  assert.ok(previewAllowMatches.length >= 4, "admin/server/modules/mail.js should enforce allowTransactional: false across template-data, preview, and send");
 });

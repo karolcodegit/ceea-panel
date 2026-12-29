@@ -1,0 +1,164 @@
+<section class="adm-module" aria-label="Media">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Cloudinary · galeria</p><h1>Media</h1><p>Przeglądanie i wgrywanie zdjęć.</p></div>
+    <div class="adm-export-actions">
+      <button type="button" class="adm-button" id="testBtn">Testuj połączenie</button>
+      <% if (cloudName && uploadPreset) { %><button type="button" class="adm-button adm-button-primary" id="uploadBtn">+ Wgraj zdjęcie</button><% } %>
+    </div>
+  </header>
+
+  <% if (!cloudName || !uploadPreset) { %>
+    <p class="adm-notice is-alert"><strong>Brak konfiguracji Cloudinary.</strong> Uzupełnij <code>CLOUDINARY_CLOUD_NAME</code> i <code>CLOUDINARY_UPLOAD_PRESET</code> w env.</p>
+  <% } else if (!hasAdminApi) { %>
+    <p class="adm-notice is-warn"><strong>Galeria w trybie ograniczonym:</strong> dodaj <code>CLOUDINARY_API_KEY</code> i <code>CLOUDINARY_API_SECRET</code>, żeby przeglądać i usuwać pliki. Upload działa bez nich.</p>
+  <% } %>
+  <div id="testResult" class="adm-notice hidden"></div>
+
+  <div class="adm-module-tabs" data-media-tabs role="tablist" aria-label="Foldery">
+    <% folders.forEach(function (folder, index) { %>
+      <a href="#" class="<%= index === 0 ? 'is-active' : '' %>" data-folder="<%= folder.id %>"><%= folder.name %></a>
+    <% }) %>
+  </div>
+
+  <div id="grid" class="adm-media-grid"></div>
+  <div id="empty" class="adm-empty-copy hidden">Brak zdjęć w tym folderze.</div>
+  <div class="adm-media-more"><button id="moreBtn" class="adm-button hidden">Załaduj więcej</button></div>
+</section>
+
+<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  const CLOUD = <%- h.safeJson(cloudName) %>;
+  const PRESET = <%- h.safeJson(uploadPreset) %>;
+  const HAS_API = <%- h.safeJson(hasAdminApi) %>;
+  const PREFIX = <%- h.safeJson(modulePrefix) %>;
+  let currentFolder = '';
+  let nextCursor = null;
+  const grid = document.getElementById('grid');
+  const moreBtn = document.getElementById('moreBtn');
+  const emptyEl = document.getElementById('empty');
+  const safeMediaUrl = (u) => {
+    try {
+      const parsed = new URL(String(u || ''));
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+    } catch { return ''; }
+  };
+
+  async function load(reset) {
+    if (reset) { grid.replaceChildren(); nextCursor = null; emptyEl.classList.add('hidden'); }
+    if (!HAS_API) { emptyEl.textContent = 'Galeria wymaga CLOUDINARY_API_KEY i CLOUDINARY_API_SECRET w env.'; emptyEl.classList.remove('hidden'); return; }
+    const params = new URLSearchParams({ folder: currentFolder });
+    if (nextCursor) params.set('next_cursor', nextCursor);
+    const response = await fetch(`${PREFIX}/api/media?` + params);
+    const data = await response.json();
+    if (!response.ok) { emptyEl.textContent = data.error || 'Błąd pobierania'; emptyEl.classList.remove('hidden'); return; }
+    nextCursor = data.next_cursor;
+    moreBtn.classList.toggle('hidden', !nextCursor);
+    if (reset && data.resources.length === 0) emptyEl.classList.remove('hidden');
+    data.resources.forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'adm-panel adm-media-card';
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'adm-media-thumb';
+      const thumbUrl = safeMediaUrl(item.thumb);
+      if (thumbUrl) {
+        const img = document.createElement('img');
+        img.src = thumbUrl;
+        img.alt = String(item.public_id || '');
+        img.loading = 'lazy';
+        thumbWrap.appendChild(img);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'adm-media-body';
+      const label = document.createElement('p');
+      label.title = String(item.public_id || '');
+      label.textContent = String(item.public_id || '');
+
+      const actions = document.createElement('div');
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'adm-button copyBtn';
+      copyBtn.textContent = 'Kopiuj URL';
+      const fullUrl = safeMediaUrl(item.url);
+      copyBtn.addEventListener('click', async () => {
+        if (!fullUrl) return;
+        await navigator.clipboard.writeText(fullUrl);
+        copyBtn.textContent = 'Skopiowano!';
+        setTimeout(() => { copyBtn.textContent = 'Kopiuj URL'; }, 1500);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'adm-button is-danger delBtn';
+      delBtn.textContent = 'Usuń';
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`Usunąć zdjęcie: ${item.public_id}?`)) return;
+        const response = await fetch(`${PREFIX}/api/media/usun`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+          body: JSON.stringify({ public_id: item.public_id }),
+        });
+        const data = await response.json();
+        if (data.ok) card.remove();
+        else alert(data.error || 'Błąd usuwania');
+      });
+
+      actions.append(copyBtn, delBtn);
+      body.append(label, actions);
+      card.append(thumbWrap, body);
+      grid.appendChild(card);
+    });
+  }
+
+  document.querySelectorAll('[data-media-tabs] a').forEach((tab) => tab.addEventListener('click', (event) => {
+    event.preventDefault();
+    document.querySelectorAll('[data-media-tabs] a').forEach((item) => item.classList.remove('is-active'));
+    tab.classList.add('is-active');
+    currentFolder = tab.dataset.folder;
+    load(true);
+  }));
+  moreBtn.addEventListener('click', () => load(false));
+  document.getElementById('uploadBtn')?.addEventListener('click', () => {
+    if (!window.cloudinary) return alert('Widget Cloudinary nie załadował się.');
+    cloudinary.createUploadWidget({
+      cloudName: CLOUD,
+      uploadPreset: PRESET,
+      folder: currentFolder === '' ? 'ogolne' : currentFolder,
+      sources: ['local', 'url', 'camera'],
+      multiple: true,
+      maxFileSize: 8000000,
+      clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp', 'svg', 'pdf'],
+    }, (error, result) => { if (!error && result && result.event === 'success') setTimeout(() => load(true), 800); }).open();
+  });
+  document.getElementById('testBtn').addEventListener('click', async () => {
+    const box = document.getElementById('testResult');
+    box.classList.remove('hidden');
+    box.textContent = 'Testowanie…';
+    const response = await fetch(`${PREFIX}/api/media/test`);
+    const data = await response.json();
+    box.replaceChildren();
+    const heading = document.createElement('strong');
+    heading.textContent = data.ok ? 'Cloudinary działa poprawnie' : 'Problem z Cloudinary';
+    box.appendChild(heading);
+    const items = [
+      [data.checks.cloudName, 'CLOUDINARY_CLOUD_NAME'],
+      [data.checks.uploadPreset, 'CLOUDINARY_UPLOAD_PRESET'],
+      [data.checks.apiKey, 'CLOUDINARY_API_KEY'],
+      [data.checks.apiSecret, 'CLOUDINARY_API_SECRET'],
+      [data.checks.adminApi, 'Admin API'],
+    ];
+    items.forEach(([ok, label]) => {
+      box.appendChild(document.createElement('br'));
+      box.appendChild(document.createTextNode(`${ok ? '✅' : '❌'} ${label}`));
+    });
+    if (data.message) {
+      box.appendChild(document.createElement('br'));
+      const small = document.createElement('small');
+      small.textContent = String(data.message);
+      box.appendChild(small);
+    }
+    box.className = 'adm-notice ' + (data.ok ? 'is-ok' : 'is-alert');
+  });
+  load(true);
+</script>

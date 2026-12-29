@@ -1,0 +1,55 @@
+<section class="adm-module" aria-label="Kalendarz">
+  <header class="adm-module-header">
+    <div>
+      <p class="adm-kicker">Panel · czas Amsterdam</p>
+      <h1>Kalendarz</h1>
+      <p>Paczki InPost do wysłania w dniu utworzenia przesyłki.</p>
+    </div>
+    <div class="adm-calendar-nav">
+      <a class="adm-button" href="<%= modulePrefix %>/kalendarz?miesiac=<%= prevMonth %>">Poprzedni miesiąc</a>
+      <a class="adm-button" href="<%= modulePrefix %>/kalendarz">Dziś</a>
+      <a class="adm-button" href="<%= modulePrefix %>/kalendarz?miesiac=<%= nextMonth %>">Następny miesiąc</a>
+    </div>
+  </header>
+
+  <section class="adm-panel adm-calendar-panel">
+    <div class="adm-panel-title">
+      <h2><%= monthTitle %></h2>
+      <span><%= events.length %> <%= events.length === 1 ? 'wpis' : 'wpisów' %></span>
+    </div>
+
+    <div class="adm-calendar-weekdays" aria-hidden="true">
+      <% weekdays.forEach(function (day) { %><span><%= day %></span><% }) %>
+    </div>
+    <div class="adm-calendar-grid">
+      <% cells.forEach(function (cell) { %>
+        <% if (cell.empty) { %>
+          <div class="adm-calendar-day is-empty"></div>
+        <% } else { %>
+          <div class="adm-calendar-day <%= cell.today ? 'is-today' : '' %>">
+            <strong><%= cell.day %></strong>
+            <% cell.events.forEach(function (event) { %>
+              <a href="<%= event.href %>"><%= event.title %></a>
+            <% }) %>
+          </div>
+        <% } %>
+      <% }) %>
+    </div>
+  </section>
+
+  <section class="adm-panel adm-table-panel" style="margin-top:1rem">
+    <div class="adm-panel-title"><h2>Wpisy w tym miesiącu</h2></div>
+    <% if (!events.length) { %>
+      <p class="adm-empty-copy">Brak paczek do wysłania w tym miesiącu.</p>
+    <% } else { %>
+      <div class="adm-calendar-list">
+        <% events.forEach(function (event) { %>
+          <a href="<%= event.link %>">
+            <strong><%= event.title %></strong>
+            <small><%= event.day %></small>
+          </a>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</section>

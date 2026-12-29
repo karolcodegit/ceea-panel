@@ -72,7 +72,7 @@
                 </select>
               </div>
               <div class="sm:col-span-2">
-                <%- include('../../admin-v2/shared/components/image-field', { name: 'image_url', id: 'image_url', label: 'Zdjęcie kursu', value: c.image_url || '', folder: 'ceea/courses', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
+                <%- include('../../admin/shared/components/image-field', { name: 'image_url', id: 'image_url', label: 'Zdjęcie kursu', value: c.image_url || '', folder: 'ceea/courses', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
               </div>
               <div class="sm:col-span-2">
                 <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Opis kursu</label>
@@ -102,7 +102,7 @@
             <h2 class="module-title mb-4">3. Dodatkowe informacje o kursie</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="sm:col-span-2">
-                <%- include('../../admin-v2/shared/components/image-field', { name: 'info_image_url', id: 'info_image_url', label: 'Zdjęcie', value: c.info_image_url || '', folder: 'ceea/courses', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
+                <%- include('../../admin/shared/components/image-field', { name: 'info_image_url', id: 'info_image_url', label: 'Zdjęcie', value: c.info_image_url || '', folder: 'ceea/courses', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
               </div>
               <div class="sm:col-span-2">
                 <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Opis *</label>
@@ -151,7 +151,7 @@
                   class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400"><%= c.participation_condition || '' %></textarea>
               </div>
               <div class="sm:col-span-2">
-                <%- include('../../admin-v2/shared/components/image-field', { name: 'hotel_image_url', id: 'hotel_image_url', label: 'Zdjęcie hotelu', value: c.hotel_image_url || '', folder: 'ceea/courses', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
+                <%- include('../../admin/shared/components/image-field', { name: 'hotel_image_url', id: 'hotel_image_url', label: 'Zdjęcie hotelu', value: c.hotel_image_url || '', folder: 'ceea/courses', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
               </div>
               <div class="sm:col-span-2">
                 <label class="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Informacja dodatkowa</label>
@@ -220,7 +220,7 @@
         </form>
          <!-- Modal: link / obrazek (edytor markdown) -->
          <div id="mdLinkModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
-          <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeMdLink()"></div>
+          <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close-md-link></div>
           <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-md p-6">
             <h3 class="module-title mb-4">Dodaj link / obrazek</h3>
             <div class="space-y-3">
@@ -254,11 +254,11 @@
 
         <!-- Modal: wybór z galerii (nasz moduł Media) -->
         <div id="galleryModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4">
-          <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeGallery()"></div>
+          <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close-gallery></div>
           <div class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-3xl p-5 max-h-[80vh] flex flex-col">
             <div class="flex items-center justify-between mb-3">
               <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Wybierz z galerii</h3>
-              <button type="button" onclick="closeGallery()" class="px-2 py-1 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs">✕ Zamknij</button>
+              <button type="button" data-close-gallery class="px-2 py-1 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs">✕ Zamknij</button>
             </div>
             <input type="text" id="galSearch" placeholder="szukaj po nazwie…"
               class="w-full px-3 py-2 mb-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400" />

@@ -550,7 +550,7 @@
                 autofocus
               />
             </div>
-            <button onclick="startAuth()" class="al-btn">
+            <button type="button" id="btnStartAuth" class="al-btn">
               <span class="spinner" aria-hidden="true"></span><span class="btn-label">Dalej</span>
             </button>
           </div>
@@ -595,7 +595,7 @@
                 class="input-code"
               />
             </div>
-            <button onclick="verifySetup()" class="al-btn">
+            <button type="button" id="btnVerifySetup" class="al-btn">
               <span class="spinner" aria-hidden="true"></span><span class="btn-label">Potwierdź konfigurację</span>
             </button>
           </div>
@@ -631,7 +631,7 @@
                 class="input-code"
               />
             </div>
-            <button onclick="verify()" class="al-btn">
+            <button type="button" id="btnVerify" class="al-btn">
               <span class="spinner" aria-hidden="true"></span><span class="btn-label">Zaloguj</span>
             </button>
           </div>
@@ -644,7 +644,7 @@
 
     <p class="scene-footer">© <%= year %> CEEA · Wszelkie prawa zastrzeżone</p>
 
-    <script>
+    <script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
       /* =========================================================
          AURORA — proceduralne tło WebGL/GLSL (bez zależności)
          ========================================================= */
@@ -986,6 +986,10 @@ void main(){
         tick();
         setInterval(tick, 1000);
       })();
+
+      document.getElementById("btnStartAuth")?.addEventListener("click", startAuth);
+      document.getElementById("btnVerifySetup")?.addEventListener("click", verifySetup);
+      document.getElementById("btnVerify")?.addEventListener("click", verify);
 
       document.querySelectorAll("input").forEach((input) => {
         input.addEventListener("keypress", (e) => {

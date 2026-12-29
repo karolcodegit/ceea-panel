@@ -20,3 +20,4 @@ create index if not exists chat_tickets_status_idx
 
 -- Dostęp wyłącznie przez service key (panel); anon key nie widzi zgłoszeń.
 alter table public.chat_tickets enable row level security;
+revoke all on table public.chat_tickets from anon, authenticated;

@@ -93,7 +93,7 @@
   </div>
 </div>
 
-<script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
   (function () {
     var wrap = document.getElementById('userMenu');
     if (!wrap) return;

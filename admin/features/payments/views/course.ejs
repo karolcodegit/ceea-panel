@@ -1,0 +1,144 @@
+<% const user = payment.users || {}; const course = payment.courses || {}; const payload = payment.payload || {}; %>
+<section class="adm-module" aria-label="Płatność kursowa">
+  <header class="adm-module-header">
+    <div>
+      <p class="adm-kicker">Płatność kursowa · <%= payment.order_number || payment.id %></p>
+      <h1><%= user.name || '' %> <%= user.surname || '' %></h1>
+      <p><%= course.title || 'Kurs' %> · <%= h.formatMoney(payment.amount) %></p>
+    </div>
+    <a class="adm-button" href="<%= modulePrefix %>/platnosci">← Płatności</a>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <div class="adm-detail-status">
+    <span class="adm-status <%= payment.status === 'paid' ? 'is-ok' : (payment.status === 'canceled' ? 'is-alert' : '') %>"><%= h.paymentStatus(payment.status) %></span>
+    <span>Zgłoszenie: <%= h.formatDateTime(payment.created_at) %></span>
+    <span>Opłacono: <%= payment.paid_at ? h.formatDateTime(payment.paid_at) : '—' %></span>
+    <% if (adminUser && adminUser.isSuper && payment.status !== 'paid' && payment.status !== 'canceled') { %>
+      <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/zaplacono" data-confirm="Oznaczyć jako zapłacone? Kursant otrzyma mail z potwierdzeniem.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <input type="hidden" name="back" value="kursy" />
+        <button class="adm-button adm-button-primary" type="submit">Zaksięguj wpłatę</button>
+      </form>
+      <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/anuluj" data-confirm="Anulować tę płatność? Zniknie z listy oczekujących.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <input type="hidden" name="back" value="kursy" />
+        <button class="adm-button" type="submit">Anuluj</button>
+      </form>
+    <% } %>
+  </div>
+
+  <% const currentStep = payment.status === 'canceled' || payment.status === 'expired' ? -1 : (payment.status === 'paid' ? (invoice ? 2 : 1) : 0); %>
+  <ol class="adm-steps" aria-label="Etapy płatności">
+    <% if (currentStep < 0) { %>
+      <li class="is-canceled">Płatność <%= payment.status === 'expired' ? 'wygasła' : 'anulowana' %></li>
+    <% } else { %>
+      <li class="<%= currentStep > 0 ? 'is-done' : 'is-current' %>">Zgłoszenie</li>
+      <li class="<%= currentStep > 1 ? 'is-done' : (currentStep === 1 ? 'is-current' : '') %>">Opłacone</li>
+      <li class="<%= currentStep === 2 ? 'is-done' : '' %>">Faktura wystawiona</li>
+    <% } %>
+  </ol>
+
+  <div class="adm-detail-grid">
+    <div>
+      <section class="adm-panel adm-detail-card">
+        <h2>Uczestnik i kurs</h2>
+        <dl>
+          <div><dt>Imię i nazwisko</dt><dd><%= [user.name, user.surname].filter(Boolean).join(' ') || '—' %></dd></div>
+          <div><dt>Email</dt><dd><%= user.email || '—' %></dd></div>
+          <div><dt>Telefon</dt><dd><%= user.phone || '—' %></dd></div>
+          <div><dt>Na liście uczestników</dt><dd><%= enrolled === null ? '—' : (enrolled ? 'Tak' : 'Nie — usunięty z listy') %></dd></div>
+          <div><dt>Metoda płatności</dt><dd><%= h.paymentMethod(payment.method) %></dd></div>
+          <div><dt>Kwota</dt><dd><strong><%= h.formatMoney(payment.amount) %></strong></dd></div>
+        </dl>
+      </section>
+
+      <section class="adm-panel adm-detail-card">
+        <h2>Edycja danych i notatek</h2>
+        <form method="POST" action="<%= modulePrefix %>/platnosci/kursy/<%= payment.id %>/edytuj" class="adm-detail-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <label>Imię<input type="text" name="name" value="<%= user.name || '' %>" /></label>
+          <label>Nazwisko<input type="text" name="surname" value="<%= user.surname || '' %>" /></label>
+          <label>Email<input type="email" name="email" value="<%= user.email || '' %>" /></label>
+          <label>Telefon<input type="text" name="phone" value="<%= user.phone || '' %>" /></label>
+          <label class="is-wide">Notatki administratora<textarea name="notes" rows="3" placeholder="Własne notatki do płatności…"><%= typeof adminNotes !== 'undefined' ? adminNotes : '' %></textarea></label>
+          <button class="adm-button adm-button-primary" type="submit">Zapisz zmiany</button>
+        </form>
+      </section>
+
+      <% if (typeof notesMeta !== 'undefined' && notesMeta) { %>
+        <section class="adm-panel adm-detail-card">
+          <h2>Dane techniczne</h2>
+          <dl><% Object.entries(notesMeta).forEach(function (entry) { %><div><dt><%= h.payloadFieldLabel(entry[0]) %></dt><dd><%= h.payloadFieldValue(entry[1]) %></dd></div><% }) %></dl>
+        </section>
+      <% } %>
+
+      <section class="adm-panel adm-detail-card">
+        <h2>Dane z formularza zgłoszeniowego</h2>
+        <%
+          const CONSENT_KEYS = {
+            imageConsent: 1, ImageConsent: 1,
+            dataProcessingConsent: 1, DataProcessingConsent: 1,
+            imageConsentRefused: 1, ImageConsentRefused: 1,
+            wyrazamZgode: 1, WyrazamZgode: 1,
+          };
+          const hasBool = function (v) { return v === true || v === false || v === 'true' || v === 'false'; };
+          const asBool = function (v) { return v === true || v === 'true'; };
+          let imageConsentVal = payload.imageConsent !== undefined ? payload.imageConsent : payload.ImageConsent;
+          if (!hasBool(imageConsentVal)) {
+            const refused = payload.imageConsentRefused !== undefined ? payload.imageConsentRefused
+              : (payload.ImageConsentRefused !== undefined ? payload.ImageConsentRefused
+              : (payload.wyrazamZgode !== undefined ? payload.wyrazamZgode : payload.WyrazamZgode));
+            imageConsentVal = hasBool(refused) ? !asBool(refused) : true;
+          }
+          let dataProcessingVal = payload.dataProcessingConsent !== undefined ? payload.dataProcessingConsent : payload.DataProcessingConsent;
+          if (!hasBool(dataProcessingVal)) dataProcessingVal = true;
+          const entries = Object.entries(payload).filter(function (entry) {
+            if (CONSENT_KEYS[entry[0]]) return false;
+            return entry[1] !== null && entry[1] !== undefined && entry[1] !== '' && typeof entry[1] !== 'object';
+          });
+        %>
+        <dl>
+          <div><dt>Zgoda na przetwarzanie danych</dt><dd><%= h.payloadFieldValue(dataProcessingVal) %></dd></div>
+          <div><dt>Zgoda na utrwalanie wizerunku</dt><dd><%= h.payloadFieldValue(imageConsentVal) %></dd></div>
+          <% entries.forEach(function (entry) { %><div><dt><%= h.payloadFieldLabel(entry[0]) %></dt><dd><%= h.payloadFieldValue(entry[1]) %></dd></div><% }) %>
+        </dl>
+        <% if (!entries.length) { %><% /* zgody zawsze widoczne powyżej */ %><% } %>
+      </section>
+    </div>
+
+    <aside>
+      <%- include('chat-confirmations') %>
+      <section class="adm-panel adm-detail-card">
+        <h2>Faktura VAT</h2>
+        <% if (invoice) { %>
+          <p><strong><%= invoice.invoice_number %></strong></p>
+          <p class="adm-muted"><%= invoice.status === 'paid' ? 'Opłacona' : 'Wystawiona' %></p>
+          <a class="adm-button" href="<%= modulePrefix %>/platnosci/faktura/<%= invoice.id %>/pdf" target="_blank">Pobierz PDF</a>
+        <% } else { %>
+          <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/faktura" class="adm-detail-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <input type="hidden" name="back" value="kursy" />
+            <label>Nazwa / Firma<input type="text" name="buyerName" value="<%= payload.InvoiceName || payload.invoiceName || '' %>" required /></label>
+            <label class="is-wide">Adres<textarea name="buyerAddress" rows="3"><%= [payload.InvoiceStreet || payload.invoiceStreet, payload.InvoiceNumberHome || payload.invoiceNumberHome, [payload.InvoiceZipCode || payload.invoiceZipCode, payload.InvoiceCity || payload.invoiceCity].filter(Boolean).join(' ')].filter(Boolean).join('\n') %></textarea></label>
+            <label>NIP<input type="text" name="buyerNip" value="<%= payload.InvoiceNip || payload.invoiceNip || '' %>" /></label>
+            <button class="adm-button adm-button-primary" type="submit">Wystaw fakturę</button>
+          </form>
+        <% } %>
+      </section>
+
+      <% if (adminUser && adminUser.isSuper) { %>
+        <section class="adm-panel adm-detail-card is-danger">
+          <h2>Usunięcie uczestnika</h2>
+          <p class="adm-muted">Usuwa zapis na kurs i rekord płatności. Konto użytkownika i faktura zostają.</p>
+          <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/usun-uczestnika" data-confirm="Usunąć tego uczestnika z listy kursu i rekord płatności?">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <button class="adm-button is-danger" type="submit">Usuń uczestnika</button>
+          </form>
+        </section>
+      <% } %>
+    </aside>
+  </div>
+</section>

@@ -132,8 +132,16 @@ if (locals.user) {
 <%# ── Backdrop (mobile) ── %>
 <div id="userNavBackdrop" class="fixed inset-0 z-30 bg-black/40 hidden lg:hidden"></div>
 
-<script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
 (function () {
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || typeof form.getAttribute !== 'function') return;
+    var msg = form.getAttribute('data-confirm');
+    if (msg && !window.confirm(msg)) {
+      e.preventDefault();
+    }
+  });
   var nav = document.getElementById('userNav');
   var backdrop = document.getElementById('userNavBackdrop');
   var btn = document.getElementById('navOpen');

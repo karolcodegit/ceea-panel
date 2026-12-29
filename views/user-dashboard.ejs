@@ -104,12 +104,14 @@
           <% } else { %>
             <% course.materials.forEach(mat => { %>
               <%
-              const isCloudinary = mat.url.includes('res.cloudinary.com');
-              const safeName = mat.title.replace(/[^\w\dąćęłńóśźżĄĆĘŁŃÓŚŹŻ-]+/g, '-');
+              const rawUrl = typeof mat.url === 'string' && /^https?:\/\//i.test(mat.url.trim()) ? mat.url.trim() : '';
+              if (!rawUrl) return;
+              const isCloudinary = rawUrl.includes('res.cloudinary.com');
+              const safeName = String(mat.title || 'plik').replace(/[^\w\dąćęłńóśźżĄĆĘŁŃÓŚŹŻ-]+/g, '-');
               const downloadUrl = isCloudinary
-                ? mat.url.replace('/upload/', '/upload/fl_attachment:' + safeName + '/')
-                : mat.url;
-              const href = (mat.type === 'pdf' || mat.type === 'video') ? downloadUrl : mat.url;
+                ? rawUrl.replace('/upload/', '/upload/fl_attachment:' + safeName + '/')
+                : rawUrl;
+              const href = (mat.type === 'pdf' || mat.type === 'video') ? downloadUrl : rawUrl;
               const fileKind = materialFileKind(mat);
             %>
               <div class="flex items-center gap-3 p-3 sm:gap-4 sm:p-4 hover:bg-gray-50 dark:hover:bg-slate-700/40 transition-colors group">
@@ -164,7 +166,7 @@
                 <%= reg.statusLabel %><% if (reg.orderNumber) { %> · nr <%= reg.orderNumber %><% } %><% if (reg.amountLabel) { %> · <%= reg.amountLabel %><% } %>
               </p>
             </div>
-            <form method="POST" action="/kursy/<%= reg.id %>/anuluj" onsubmit="return confirm('Anulować to zgłoszenie na kurs? Tej operacji nie można cofnąć w panelu.')">
+            <form method="POST" action="/kursy/<%= reg.id %>/anuluj" data-confirm="Anulować to zgłoszenie na kurs? Tej operacji nie można cofnąć w panelu.">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
               <button type="submit" class="inline-flex items-center px-3.5 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700">
                 Anuluj zgłoszenie

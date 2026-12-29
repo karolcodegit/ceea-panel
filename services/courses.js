@@ -1,4 +1,5 @@
 const { grantAccess } = require("./access");
+const { sanitizeHttpUrl } = require("../utils/safeUrl");
 
 function toViewCourse(course) {
   if (!course) return null;
@@ -24,14 +25,20 @@ function mergeParticipants(enrollments = [], payments = []) {
   const byUser = new Map();
   const paidPayments = paidPaymentsOnly(payments);
   const paidKeys = new Set(paidPayments.map(participantKey));
+  // Users who have any payment row (e.g. awaiting_transfer / awaiting_payment / canceled)
+  // are governed by payment status; active enrollments with NO payment row at all are manual grants.
+  const anyPaymentKeys = new Set((payments || []).map(participantKey));
 
   for (const row of enrollments || []) {
     if (row.status === "canceled") continue;
-    if (!paidKeys.has(participantKey(row))) continue;
-    byUser.set(participantKey(row), {
+    const key = participantKey(row);
+    const isPaid = paidKeys.has(key);
+    const isManualGrant = !anyPaymentKeys.has(key);
+    if (!isPaid && !isManualGrant) continue;
+    byUser.set(key, {
       id: row.id,
       user_id: row.user_id,
-      status: "paid",
+      status: isPaid ? "paid" : "active",
       created_at: row.created_at,
       email: row.users?.email || "",
       name: row.users?.name || "",
@@ -125,7 +132,7 @@ function buildCourseRecord(body) {
     end_date: clean(body.end_date),
     description: clean(body.description),
     home_description: clean(body.home_description),
-    image_url: clean(body.image_url),
+    image_url: sanitizeHttpUrl(clean(body.image_url)),
     price: cleanNum(body.price),
     points: body.points !== "" && body.points != null ? parseInt(body.points, 10) : null,
     language: body.language === "en" ? "en" : "pl",
@@ -136,7 +143,7 @@ function buildCourseRecord(body) {
     is_online: body.is_online === "1",
     is_active: body.is_active === "1",
     program,
-    info_image_url: clean(body.info_image_url),
+    info_image_url: sanitizeHttpUrl(clean(body.info_image_url)),
     info_description: clean(body.info_description),
     info_password: clean(body.info_password),
     info_email: clean(body.info_email),
@@ -144,7 +151,7 @@ function buildCourseRecord(body) {
     info_prices,
     info_additional: clean(body.info_additional),
     participation_condition: clean(body.participation_condition),
-    hotel_image_url: clean(body.hotel_image_url),
+    hotel_image_url: sanitizeHttpUrl(clean(body.hotel_image_url)),
     hotel_extra: clean(body.hotel_extra),
     meal_options,
     dishes,
@@ -169,7 +176,7 @@ async function listCourses(supabase, filter = "all") {
     [{ data: materials }, { data: enrollments }, { data: payments }] = await Promise.all([
       supabase.from("materials").select("course_id").in("course_id", ids),
       supabase.from("enrollments").select("course_id, user_id, status").in("course_id", ids),
-      supabase.from("payments").select("course_id, user_id, status").eq("status", "paid").in("course_id", ids),
+      supabase.from("payments").select("course_id, user_id, status").in("course_id", ids),
     ]);
   }
   const count = (rows, id) => (rows || []).filter((row) => row.course_id === id).length;
@@ -226,7 +233,11 @@ async function listMaterials(supabase, courseId) {
 }
 
 async function addMaterial(supabase, courseId, { title, type, url }) {
-  if (!title || !url) throw new Error("Tytuł i adres materiału są wymagane");
+  const cleanTitle = String(title || "").trim();
+  const safeUrl = sanitizeHttpUrl(url);
+  if (!cleanTitle || !safeUrl) {
+    throw new Error("Tytuł i poprawny adres URL (http/https) materiału są wymagane");
+  }
   const { data: last } = await supabase
     .from("materials")
     .select("order_num")
@@ -236,9 +247,9 @@ async function addMaterial(supabase, courseId, { title, type, url }) {
     .maybeSingle();
   const { error } = await supabase.from("materials").insert({
     course_id: courseId,
-    title,
+    title: cleanTitle,
     type: type || "link",
-    url,
+    url: safeUrl,
     order_num: (last?.order_num || 0) + 1,
   });
   if (error) throw error;
@@ -265,8 +276,7 @@ async function listParticipants(supabase, courseId) {
     supabase
       .from("payments")
       .select("id, status, created_at, paid_at, user_id, users(email, name, surname)")
-      .eq("course_id", courseId)
-      .eq("status", "paid"),
+      .eq("course_id", courseId),
   ]);
   if (enrollmentsResult.error) throw enrollmentsResult.error;
   if (paymentsResult.error) throw paymentsResult.error;

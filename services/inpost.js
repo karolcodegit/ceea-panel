@@ -25,6 +25,7 @@ const cfg = () => ({
 });
 
 const SIZES = ["mini", "small", "medium", "large"];
+const INPOST_TIMEOUT_MS = Number(process.env.INPOST_TIMEOUT_MS || 15000);
 
 // ── Wspólny fetch do ShipX ──
 async function api(path, { method = "GET", body, raw = false } = {}) {
@@ -39,6 +40,7 @@ async function api(path, { method = "GET", body, raw = false } = {}) {
       Accept: raw ? "*/*" : "application/json",
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(INPOST_TIMEOUT_MS),
   });
 
   if (raw) {
@@ -239,6 +241,7 @@ async function cancelShipment(shipmentId) {
   const res = await fetch(`${BASE}/shipments/${shipmentId}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(INPOST_TIMEOUT_MS),
   });
   if (res.status === 404) return { canceled: true, alreadyGone: true };
   if (!res.ok) {

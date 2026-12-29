@@ -52,7 +52,7 @@ async function grantAccess({ email, name, surname, phone, courseId, orderNumber,
       order_number: orderNumber,
       user_id: userId,
       course_id: courseId,
-      amount: Math.round((amountPln || 0) * 100), // zł → grosze
+      amount: Number((Number(amountPln) || 0).toFixed(2)), // PLN (spójnie z kolumną payments.amount)
       method: method || "transfer",
       status: "paid",
       paid_at: when,

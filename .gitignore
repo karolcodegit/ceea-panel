@@ -9,3 +9,4 @@ node_modules/
 migracja/
 ceea-panel.git/
 *.bfg-report/
+.runtime/

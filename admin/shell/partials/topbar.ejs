@@ -1,0 +1,56 @@
+<header class="adm-topbar">
+  <button type="button" class="adm-icon-button adm-mobile-only" data-adm-drawer-open aria-label="Otwórz menu">
+    <%- include('../../shared/components/icon', { name: 'menu' }) %>
+  </button>
+  <%- include('../../shared/components/global-search') %>
+  <div class="adm-topbar-utils">
+    <div class="adm-theme" id="admThemeMenu" data-adm-theme-menu>
+      <button
+        type="button"
+        class="adm-icon-button adm-theme-button"
+        data-adm-theme-button
+        aria-label="Motyw interfejsu"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        aria-controls="admThemeDropdown"
+        title="Motyw interfejsu"
+      >
+        <%- include('../../shared/components/icon', { name: 'sun', iconClass: 'adm-theme-icon adm-theme-icon-light' }) %>
+        <%- include('../../shared/components/icon', { name: 'moon', iconClass: 'adm-theme-icon adm-theme-icon-dark' }) %>
+        <%- include('../../shared/components/icon', { name: 'monitor', iconClass: 'adm-theme-icon adm-theme-icon-system' }) %>
+      </button>
+      <div
+        class="adm-theme-dropdown"
+        id="admThemeDropdown"
+        data-adm-theme-dropdown
+        role="menu"
+        aria-label="Motyw interfejsu"
+        hidden
+      >
+        <button type="button" class="adm-theme-option" role="menuitemradio" aria-checked="false" data-adm-theme-option="light">
+          <%- include('../../shared/components/icon', { name: 'sun' }) %>
+          <span>Jasny</span>
+          <%- include('../../shared/components/icon', { name: 'check', iconClass: 'adm-theme-check' }) %>
+        </button>
+        <button type="button" class="adm-theme-option" role="menuitemradio" aria-checked="false" data-adm-theme-option="dark">
+          <%- include('../../shared/components/icon', { name: 'moon' }) %>
+          <span>Ciemny</span>
+          <%- include('../../shared/components/icon', { name: 'check', iconClass: 'adm-theme-check' }) %>
+        </button>
+        <button type="button" class="adm-theme-option" role="menuitemradio" aria-checked="false" data-adm-theme-option="system">
+          <%- include('../../shared/components/icon', { name: 'monitor' }) %>
+          <span>System</span>
+          <%- include('../../shared/components/icon', { name: 'check', iconClass: 'adm-theme-check' }) %>
+        </button>
+      </div>
+    </div>
+    <a class="adm-icon-button adm-notification-link" href="<%= adminPrefix %>/powiadomienia" aria-label="Powiadomienia">
+      <%- include('../../shared/components/icon', { name: 'bell' }) %>
+      <% const unreadCount = Number(locals.unreadNotifications || 0); %>
+      <% if (unreadCount > 0) { %>
+        <span><%= unreadCount > 99 ? '99+' : unreadCount %></span>
+      <% } %>
+    </a>
+    <%- include('topbar-user') %>
+  </div>
+</header>

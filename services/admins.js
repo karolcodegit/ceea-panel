@@ -12,6 +12,10 @@ const supabase = require("../config/supabase");
 const adminSessions = require("./adminSessions");
 
 const SETUP_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // link konfiguracyjny ważny 24 h
+const ADMINS_CACHE_TTL_MS = Math.max(
+  1000,
+  Number(process.env.ADMINS_CACHE_TTL_MS) || 30 * 1000
+);
 
 const hashToken = (token) =>
   crypto.createHash("sha256").update(String(token)).digest("hex");
@@ -159,15 +163,78 @@ const loadAdminsIntoMemory = async (app) => {
   app.locals.admins = new Map(
     (data || []).map((r) => [String(r.email || "").trim().toLowerCase(), rowToAdmin(r)])
   );
+  app.locals.adminsLoadedAt = Date.now();
   console.log(`✅ Załadowano ${app.locals.admins.size} administratorów z bazy`);
 };
 
+// INF-01: okresowe odświeżanie cache app.locals.admins z tabeli admin_users
+// (zmiany roli, usunięcie admina lub reset 2FA na innej instancji propagują się
+// automatycznie w czasie <= ADMINS_CACHE_TTL_MS, bez potrzeby Redis).
+async function refreshAdminsIfStale(app, { force = false, ttlMs = ADMINS_CACHE_TTL_MS } = {}) {
+  if (!app || !app.locals) return;
+  if (!force) {
+    // Jeśli test jednostkowy wstrzyknął app.locals.admins bez loadAdminsIntoMemory, nie nadpisujemy go.
+    if (typeof app.locals.adminsLoadedAt !== "number") return;
+    if (Date.now() - app.locals.adminsLoadedAt < ttlMs) return;
+  }
+  if (app.locals._adminsRefreshPromise) {
+    await app.locals._adminsRefreshPromise;
+    return;
+  }
+  const run = (async () => {
+    try {
+      const { data, error } = await supabase.from("admin_users").select("*");
+      if (error) throw error;
+      app.locals.admins = new Map(
+        (data || []).map((r) => [String(r.email || "").trim().toLowerCase(), rowToAdmin(r)])
+      );
+      app.locals.adminsLoadedAt = Date.now();
+    } catch (err) {
+      console.error("[admins] Nie udało się odświeżyć cache administratorów:", err.message || err);
+      if (force) throw err;
+    } finally {
+      app.locals._adminsRefreshPromise = null;
+    }
+  })();
+  app.locals._adminsRefreshPromise = run;
+  await run;
+}
+
+// INF-01: świeży odczyt pojedynczego admina z DB (używane w auth / logowaniu,
+// żeby nowy admin lub reset 2FA na instancji A od razu działał na instancji B).
+async function refreshAdminByEmail(email, app) {
+  const normalized = String(email || "").trim().toLowerCase();
+  if (!normalized) return null;
+  try {
+    const { data, error } = await supabase
+      .from("admin_users")
+      .select("*")
+      .eq("email", normalized)
+      .maybeSingle();
+    if (error) throw error;
+    if (!app?.locals?.admins) return data ? rowToAdmin(data) : null;
+    if (!data) {
+      app.locals.admins.delete(normalized);
+      return null;
+    }
+    const fresh = rowToAdmin(data);
+    app.locals.admins.set(normalized, fresh);
+    return fresh;
+  } catch (err) {
+    console.error("[admins] refreshAdminByEmail fallback do cache:", err.message || err);
+    return app?.locals?.admins?.get(normalized) || null;
+  }
+}
+
 module.exports = {
+  ADMINS_CACHE_TTL_MS,
   listAdmins,
   createAdmin,
   removeAdmin,
   reset2fa,
   loadAdminsIntoMemory,
+  refreshAdminsIfStale,
+  refreshAdminByEmail,
   verifySetupToken,
   clearSetupToken,
 };

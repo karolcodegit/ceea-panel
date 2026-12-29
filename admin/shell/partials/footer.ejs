@@ -1,0 +1,33 @@
+<%
+  const footerYear = new Date().getFullYear();
+  const footerDate = new Date().toLocaleDateString("pl-PL", {
+    day: "numeric", month: "long", year: "numeric",
+  });
+  const footerVersion = locals.panelVersion || "";
+  const footerEnv = locals.panelEnv || "DEV";
+  const footerMail = locals.supportEmail || "";
+  const footerSubject = encodeURIComponent("[Panel CEEA] Zgłoszenie błędu");
+  const footerBody = encodeURIComponent(
+    "Wersja panelu: " + (footerVersion || "?") + "\n" +
+    "Środowisko: " + footerEnv + "\n" +
+    "Adres strony: \n\n" +
+    "Opis problemu:\n"
+  );
+%>
+<footer class="adm-status-footer" id="admStatusFooter">
+  <div class="adm-status-footer-inner">
+    <div class="adm-status-footer-left">
+      <span>© <%= footerYear %> CEEA Poznań</span>
+      <span class="adm-status-sep" aria-hidden="true">·</span>
+      <span class="adm-status-date"><%= footerDate %></span>
+    </div>
+    <div class="adm-status-footer-right">
+      <% if (footerVersion) { %><span class="adm-status-version">v<%= footerVersion %></span><% } %>
+      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '' %>/pomoc">Pomoc</a>
+      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '' %>/kontakt">Kontakt</a>
+      <% if (footerMail) { %>
+        <a href="mailto:<%= footerMail %>?subject=<%= footerSubject %>&body=<%= footerBody %>">Zgłoś błąd</a>
+      <% } %>
+    </div>
+  </div>
+</footer>

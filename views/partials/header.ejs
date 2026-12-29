@@ -1,15 +1,1 @@
-<%
-
-/* ═══════════════════════════════════════════════════════════════
-    HEADER — dispatcher (kompatybilność wsteczna).
-
-    Właściwe paski mieszkają w OSOBNYCH plikach:
-      partials/header-admin.ejs  → panel admina (z sidebaru, /ceea-poznan-admin)
-      partials/header-user.ejs   → strony uczestnika i publiczne
-
-    Ten plik tylko wybiera właściwy po locals.adminPrefix,
-    więc istniejące widoki z include('partials/header') działają
-    bez zmian. Nowe widoki mogą include'ować docelowy plik wprost.
-    ═══════════════════════════════════════════════════════════════
-*/
-%><% if (locals.adminPrefix) { %><%- include('./header-admin') %><% } else { %><%- include('./header-user') %><% } %>
+<%- include('./header-user') %>

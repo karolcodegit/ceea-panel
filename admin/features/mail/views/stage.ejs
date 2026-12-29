@@ -1,0 +1,306 @@
+<%
+  const pl = locals.polpoLimits || {};
+  const mailLimit = Number(stats.limit) || Number(pl.mailboxDay) || 200;
+  const mailSent = Number(stats.sentToday) || 0;
+  const mailRemaining = stats.remaining != null ? Number(stats.remaining) : Math.max(0, mailLimit - mailSent);
+%>
+<section class="adm-module" aria-label="Maile">
+  <header class="adm-module-header">
+    <div>
+      <p class="adm-kicker">Szablony · kolejka · limity Polpo</p>
+      <h1>Maile</h1>
+      <p>Wysyłka do uczestników · licznik panelu+CF względem limitu skrzynki Polpo <%= mailLimit %>/24h.</p>
+    </div>
+    <div class="adm-mail-stats">
+      <span>W kolejce: <strong id="chipPending"><%= stats.pending %></strong></span>
+      <span>Dziś: <strong><span id="chipSent"><%= mailSent %></span> / <span id="chipLimit"><%= mailLimit %></span></strong></span>
+      <span>Pozostało: <strong id="chipRemaining"><%= mailRemaining %></strong></span>
+      <span class="<%= stats.failed ? 'is-alert' : '' %>">Błędy: <strong id="chipFailed"><%= stats.failed %></strong></span>
+    </div>
+  </header>
+
+  <% if (sent) { %><p class="adm-notice is-ok">Dodano do kolejki: <%= sent %></p><% } %>
+  <% if (locals.retried) { %><p class="adm-notice is-ok"><%= retried %></p><% } %>
+  <% if (locals.info) { %><p class="adm-notice"><%= info %></p><% } %>
+  <% if (error) { %><p class="adm-notice is-alert"><%= error %></p><% } %>
+  <% if (stats.cooldownUntil) { %>
+    <p class="adm-notice is-warn">
+      <%= stats.cooldownReason || 'Pauza kolejki z powodu limitu Polpo' %> · kolejna automatyczna próba ok. <%= h.formatDateTime(stats.cooldownUntil) %>.
+    </p>
+  <% } %>
+
+  <section class="adm-panel adm-mail-limits" aria-label="Limity Polpo Usage">
+    <div class="adm-panel-title">
+      <h2>Limity Polpo Usage</h2>
+      <a href="https://polpomail.com" target="_blank" rel="noopener noreferrer">Polpo ↗</a>
+    </div>
+    <div class="adm-mail-limits-grid">
+      <article>
+        <p class="adm-mail-quota-label">Skrzynka · godzina</p>
+        <strong><%= pl.mailboxHour || 50 %></strong>
+        <span>new contacts / h</span>
+        <small>Bez licznika godzinowego w panelu — nie szacujemy „pozostało / h”.</small>
+      </article>
+      <article>
+        <p class="adm-mail-quota-label">Skrzynka · 24h</p>
+        <strong><%= pl.mailboxDay || 200 %></strong>
+        <span>new contacts / rolling 24h</span>
+        <small>Wysłane (licznik): <%= mailSent %> · pozostało względem limitu: <%= mailRemaining %></small>
+      </article>
+      <article>
+        <p class="adm-mail-quota-label">Domena · 24h</p>
+        <strong><%= pl.domainDay || 1000 %></strong>
+        <span><%= pl.domain || 'ceea.org.pl' %> / rolling 24h</span>
+        <small>Później (aging) może wzrosnąć do 2000. Odpowiedzi / @ceea.org.pl inaczej.</small>
+      </article>
+    </div>
+    <p class="adm-mail-quota-note">
+      Źródło licznika: <strong><%= stats.usageSourceLabel || 'Panel + Cloud Functions' %></strong>
+      (email_daily_stats). <%= stats.usageNote || '' %>
+      Skrzynka: <%= pl.mailbox || 'sekretariat@ceea.org.pl' %>.
+    </p>
+  </section>
+
+  <div class="adm-mail-layout">
+    <div>
+      <section class="adm-panel adm-mail-panel">
+        <h2>Szablon</h2>
+        <div class="adm-template-list">
+          <% templates.forEach(function (template, index) { %>
+            <button type="button" class="tpl-card <%= index === 0 ? 'is-active' : '' %>" data-tpl="<%= template.key %>">
+              <strong><%= template.icon %> <%= template.name %></strong>
+              <span><%= template.description %></span>
+            </button>
+          <% }) %>
+        </div>
+      </section>
+
+      <section class="adm-panel adm-mail-panel">
+        <h2>Odbiorcy</h2>
+        <select id="courseId" class="adm-mail-select">
+          <option value="all">Wszyscy z aktywnym dostępem</option>
+          <% courses.forEach(function (course) { %><option value="<%= course.id %>"><%= course.title %><%= course.is_active ? ' (aktywny)' : '' %></option><% }) %>
+          <option value="test">TEST — tylko adres testowy</option>
+        </select>
+        <p class="adm-mail-hint">Wybierz „TEST”, żeby wysłać tylko na maila testowego.</p>
+        <p id="courseHint" class="adm-mail-hint"></p>
+      </section>
+    </div>
+
+    <section class="adm-panel adm-mail-panel adm-mail-editor">
+      <label>Temat<input type="text" id="subject" placeholder="Temat wiadomości…" /></label>
+      <label>Preheader <span>(tekst podglądu w skrzynce)</span><input type="text" id="preheader" placeholder="Krótki tekst widoczny na liście maili…" /></label>
+      <div id="fieldsWrap" class="adm-mail-fields"><div class="field-skeleton"></div><div class="field-skeleton"></div><div class="field-skeleton"></div></div>
+      <p class="adm-mail-hint">Zmiana szablonu lub kursu nadpisuje pola wartościami domyślnymi z Supabase.</p>
+      <div class="adm-mail-actions">
+        <button type="button" id="btnPreview" class="adm-button"><span>Podgląd maila</span></button>
+        <% if (adminUser && adminUser.isSuper) { %>
+          <button type="button" id="btnSend" class="adm-button adm-button-primary"><span>Dodaj do kolejki</span></button>
+        <% } %>
+      </div>
+    </section>
+  </div>
+
+  <%
+    const act = locals.activity || {
+      items: logs || [],
+      errorCount: (logs || []).filter((l) => l.status !== 'sent').length,
+      sentCount: (logs || []).filter((l) => l.status === 'sent').length,
+      sentLimit: 10,
+    };
+    const canRetry = Boolean(adminUser && adminUser.isSuper);
+  %>
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title adm-mail-activity-head">
+      <h2>Ostatnia aktywność</h2>
+      <div class="adm-mail-activity-tools">
+        <span>Wszystkie z błędem (<%= act.errorCount %>) + ostatnie <%= act.sentLimit %> wysłanych (<%= act.sentCount %>)</span>
+        <% if (canRetry && act.errorCount > 0) { %>
+          <form method="POST" action="<%= modulePrefix %>/maile/retry-all" class="adm-mail-retry-form" data-confirm="Ponowić wszystkie niewysłane wiadomości z błędem (<%= act.errorCount %>)?">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <button type="submit" class="adm-button adm-button-primary adm-mail-retry-btn">Ponów wszystkie nieudane (<%= act.errorCount %>)</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+    <div class="adm-table-wrap"><table>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Odbiorca</th>
+          <th>Status</th>
+          <th>Wiadomość</th>
+          <% if (canRetry) { %><th>Akcje</th><% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!logs.length) { %><tr><td colspan="<%= canRetry ? 5 : 4 %>">Brak wpisów — nic jeszcze nie wysłano.</td></tr><% } %>
+        <% logs.forEach(function (log) { %>
+          <%
+            const isSent = log.status === 'sent';
+            const isAutoRetrying = !isSent && log.status === 'pending';
+            const displayAt = isSent ? (log.sent_at || log.created_at) : log.created_at;
+            const statusLabel = isSent
+              ? 'wysłany'
+              : (isAutoRetrying ? 'błąd · auto-ponowienie' : 'błąd');
+          %>
+          <tr class="<%= !isSent ? 'adm-mail-row-error' : '' %>">
+            <td><%= displayAt ? h.formatDateTime(displayAt) : '—' %></td>
+            <td><%= log.recipient_email || log.email || '—' %></td>
+            <td>
+              <span class="adm-status <%= isSent ? 'is-ok' : 'is-alert' %>"><%= statusLabel %></span>
+              <% if (isAutoRetrying && log.scheduled_at) { %>
+                <small class="adm-mail-retry-eta">Auto-próba: <%= h.formatDateTime(log.scheduled_at) %></small>
+              <% } else if (!isSent && log.attempts) { %>
+                <small class="adm-mail-retry-eta">Próby: <%= log.attempts %></small>
+              <% } %>
+            </td>
+            <td>
+              <%= log.subject || log.template_key || '—' %>
+              <% if (log.error_message) { %><small class="is-alert adm-mail-error-msg"><%= log.error_message %></small><% } %>
+            </td>
+            <% if (canRetry) { %>
+              <td class="adm-mail-action-cell">
+                <% if (!isSent && log.id) { %>
+                  <form method="POST" action="<%= modulePrefix %>/maile/retry/<%= log.id %>" class="adm-mail-retry-form">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <button type="submit" class="adm-button adm-mail-retry-btn"><%= isAutoRetrying ? 'Ponów teraz' : 'Ponów' %></button>
+                  </form>
+                <% } else { %>
+                  <span class="adm-muted">—</span>
+                <% } %>
+              </td>
+            <% } %>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table></div>
+  </section>
+</section>
+
+<div id="previewModal" class="adm-preview-modal hidden">
+  <div class="adm-preview-backdrop" data-close-preview></div>
+  <div class="adm-preview-dialog">
+    <div class="adm-preview-head">
+      <div><p>Podgląd — przykładowy odbiorca: <strong id="previewSample">Anna</strong></p><strong id="previewSubject"></strong></div>
+      <button type="button" class="adm-button" data-close-preview>✕ Zamknij</button>
+    </div>
+    <iframe id="previewFrame" title="Podgląd maila" sandbox="" referrerpolicy="no-referrer"></iframe>
+  </div>
+</div>
+
+<link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet" integrity="sha384-cPa8kzsYWhqpAfWOLWYIw3V0BhPi/m3lrd8tBTPxr2NrYCHRVZ7xy1cEoRGOM/03" crossorigin="anonymous" />
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js" integrity="sha384-QUJ+ckWz1M+a7w0UfG1sEn4pPrbQwSxGm/1TIPyioqXBrwuT9l4f9gdHWLDLbVWI" crossorigin="anonymous"></script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  const PREFIX = <%- h.safeJson(modulePrefix) %>;
+  const $ = (id) => document.getElementById(id);
+  $("btnPreview")?.addEventListener("click", () => showPreview());
+  $("btnSend")?.addEventListener("click", () => submitSend());
+  document.querySelectorAll("[data-close-preview]").forEach((el) => el.addEventListener("click", () => closePreview()));
+  const INPUT_CLS = "adm-mail-input";
+  const LABEL_CLS = "adm-mail-label";
+  const HINT_CLS = "adm-mail-hint";
+  let currentTemplate = document.querySelector(".tpl-card.is-active")?.dataset.tpl || "invite";
+  let quill = null;
+  let quillKey = null;
+  const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  document.querySelectorAll(".tpl-card").forEach((card) => card.addEventListener("click", () => {
+    document.querySelectorAll(".tpl-card").forEach((c) => c.classList.remove("is-active"));
+    card.classList.add("is-active");
+    currentTemplate = card.dataset.tpl;
+    loadTemplateData();
+  }));
+  $("courseId").addEventListener("change", loadTemplateData);
+
+  async function loadTemplateData() {
+    $("fieldsWrap").innerHTML = '<div class="field-skeleton"></div><div class="field-skeleton"></div><div class="field-skeleton"></div>';
+    quill = null; quillKey = null;
+    try {
+      const res = await fetch(`${PREFIX}/maile/template-data`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content },
+        body: JSON.stringify({ templateKey: currentTemplate, courseId: $("courseId").value }),
+      });
+      const d = await res.json();
+      if (!d.ok) throw new Error(d.error || "Błąd ładowania szablonu");
+      $("subject").value = d.subject || "";
+      $("preheader").value = d.preheader || "";
+      $("courseHint").textContent = d.course ? `Dane z kursu: ${d.course.title}` : "Brak kursu w Supabase — uzupełnij pola ręcznie.";
+      renderFields(d.fields || []);
+    } catch (e) { $("fieldsWrap").innerHTML = `<p class="is-alert">${escHtml(e.message)}</p>`; }
+  }
+
+  function renderFields(fields) {
+    $("fieldsWrap").innerHTML = fields.map((f) => {
+      const hint = f.hint ? `<p class="${HINT_CLS}">${escHtml(f.hint)}</p>` : "";
+      if (f.type === "html") return `<div><label class="${LABEL_CLS}">${escHtml(f.label)}</label><div id="quillEditor"></div>${hint}</div>`;
+      if (f.type === "textarea") return `<div><label class="${LABEL_CLS}">${escHtml(f.label)}</label><textarea data-field="${escHtml(f.key)}" rows="${f.rows || 3}" class="${INPUT_CLS}">${escHtml(f.value)}</textarea>${hint}</div>`;
+      return `<div><label class="${LABEL_CLS}">${escHtml(f.label)}</label><input type="text" data-field="${escHtml(f.key)}" value="${escHtml(f.value)}" class="${INPUT_CLS}" />${hint}</div>`;
+    }).join("");
+    const htmlField = fields.find((f) => f.type === "html");
+    if (htmlField && window.Quill) {
+      quillKey = htmlField.key;
+      quill = new Quill("#quillEditor", { theme: "snow", placeholder: "Wpisz treść wiadomości…", modules: { toolbar: [["bold", "italic", "underline"], [{ list: "ordered" }, { list: "bullet" }], ["link"], ["clean"]] } });
+      if (htmlField.value) quill.root.innerHTML = htmlField.value;
+    }
+  }
+
+  function collectValues() {
+    const values = {};
+    document.querySelectorAll("#fieldsWrap [data-field]").forEach((el) => (values[el.dataset.field] = el.value));
+    if (quill && quillKey) values[quillKey] = quill.root.innerHTML;
+    return values;
+  }
+
+  async function showPreview() {
+    const btn = $("btnPreview");
+    const label = btn.querySelector("span");
+    btn.disabled = true; label.textContent = "Renderowanie…";
+    try {
+      const res = await fetch(`${PREFIX}/maile/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content },
+        body: JSON.stringify({ templateKey: currentTemplate, courseId: $("courseId").value, subject: $("subject").value, preheader: $("preheader").value, values: collectValues() }),
+      });
+      const d = await res.json();
+      if (!d.ok) throw new Error(d.error || "Błąd podglądu");
+      $("previewSubject").textContent = d.subject || "(bez tematu)";
+      $("previewSample").textContent = d.sampleName || "Anna";
+      const frame = $("previewFrame");
+      frame.setAttribute("sandbox", "");
+      frame.srcdoc = d.html;
+      $("previewModal").classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+    } catch (e) { alert("Podgląd nieudany: " + e.message); }
+    finally { btn.disabled = false; label.textContent = "Podgląd maila"; }
+  }
+  function closePreview() { $("previewModal").classList.add("hidden"); $("previewFrame").srcdoc = ""; document.body.style.overflow = ""; }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePreview(); });
+
+  function submitSend() {
+    const courseId = $("courseId").value;
+    const msg = courseId === "test" ? "Wysłać TEST na adres testowy?" : courseId === "all" ? "Dodać do kolejki dla WSZYSTKICH z aktywnym dostępem?" : "Dodać do kolejki dla zapisanych na wybrany kurs?";
+    if (!confirm(msg)) return;
+    const form = document.createElement("form");
+    form.method = "POST"; form.action = `${PREFIX}/maile`;
+    const add = (name, value) => { const input = document.createElement("input"); input.type = "hidden"; input.name = name; input.value = value; form.appendChild(input); };
+    add("_csrf", document.querySelector('meta[name="csrf-token"]').content);
+    add("courseId", courseId); add("templateKey", currentTemplate); add("subject", $("subject").value); add("preheader", $("preheader").value); add("values", JSON.stringify(collectValues()));
+    document.body.appendChild(form); form.submit();
+  }
+
+  async function refreshStats() {
+    try {
+      const res = await fetch(`${PREFIX}/maile/stats`);
+      const s = await res.json();
+      if (typeof s.pending !== "undefined") $("chipPending").textContent = s.pending;
+      if (typeof s.sentToday !== "undefined") $("chipSent").textContent = s.sentToday;
+      if (typeof s.limit !== "undefined" && $("chipLimit")) $("chipLimit").textContent = s.limit;
+      if (typeof s.remaining !== "undefined" && $("chipRemaining")) $("chipRemaining").textContent = s.remaining;
+      if (typeof s.failed !== "undefined") $("chipFailed").textContent = s.failed;
+    } catch {}
+  }
+  setInterval(refreshStats, 15000);
+  loadTemplateData();
+</script>

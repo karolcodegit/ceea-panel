@@ -16,11 +16,11 @@ function shipmentKey(order, shipment) {
   );
 }
 
-const TIME_ZONE = "Europe/Amsterdam";
+const TIME_ZONE = "Europe/Warsaw";
 const TYPE = "calendar";
 const WEEKDAYS = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
 
-function amsterdamParts(value = new Date()) {
+function warsawParts(value = new Date()) {
   const date = value instanceof Date ? value : new Date(value);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: TIME_ZONE,
@@ -40,9 +40,12 @@ function amsterdamParts(value = new Date()) {
   };
 }
 
-function amsterdamDayKey(value = new Date()) {
-  return amsterdamParts(value).key;
+function warsawDayKey(value = new Date()) {
+  return warsawParts(value).key;
 }
+
+const amsterdamParts = warsawParts;
+const amsterdamDayKey = warsawDayKey;
 
 function monthKey(year, month) {
   return `${year}-${String(month).padStart(2, "0")}`;
@@ -193,6 +196,8 @@ module.exports = {
   TIME_ZONE,
   TYPE,
   WEEKDAYS,
+  warsawDayKey,
+  warsawParts,
   amsterdamDayKey,
   amsterdamParts,
   parseMonthQuery,

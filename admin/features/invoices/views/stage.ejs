@@ -1,0 +1,109 @@
+<section class="adm-module" aria-label="Faktury">
+  <% const exportQuery = new URLSearchParams(query).toString(); %>
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Dokumenty · KSeF</p><h1>Faktury</h1><p>Osoby, które poprosiły o fakturę VAT.</p></div>
+    <div class="adm-export-actions">
+      <a class="adm-button" href="<%= modulePrefix %>/faktury/export.csv<%= exportQuery ? '?' + exportQuery : '' %>">CSV</a>
+      <a class="adm-button" href="<%= modulePrefix %>/faktury/export.json<%= exportQuery ? '?' + exportQuery : '' %>">JSON</a>
+      <button type="button" class="adm-button" id="exportXlsx">Excel (.xlsx)</button>
+    </div>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <form class="adm-filter-bar" method="GET" action="<%= modulePrefix %>/faktury">
+    <input type="search" name="q" value="<%= query.q || '' %>" placeholder="Szukaj nazwy, NIP, email…" />
+    <select name="status" aria-label="Status faktury">
+      <% [['all','Wszystkie'],['missing','Nie wystawiona'],['pdf','Wystawiona (PDF)'],['ksef','W KSeF']].forEach(function (option) { %><option value="<%= option[0] %>" <%= (query.status || 'all') === option[0] ? 'selected' : '' %>><%= option[1] %></option><% }) %>
+    </select>
+    <select name="courseId" aria-label="Kurs">
+      <option value="">Wszystkie kursy</option>
+      <% courses.forEach(function (course) { %><option value="<%= course.course_id %>" <%= String(query.courseId || '') === String(course.course_id) ? 'selected' : '' %>><%= course.title %></option><% }) %>
+    </select>
+    <button class="adm-button adm-button-primary" type="submit">Filtruj</button>
+  </form>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Lista faktur</h2><span><%= items.length %> pozycji</span></div>
+    <% if (!items.length) { %><p class="adm-empty-copy">Brak osób z danymi faktury dla wybranych filtrów.</p><% } else { %>
+      <div class="adm-table-wrap"><table>
+        <thead><tr><th>Uczestnik</th><th>Nabywca</th><th>NIP</th><th>Adres</th><th>Kurs</th><th>Kwota</th><th>Faktura</th><th>KSeF</th><th>Akcje</th></tr></thead>
+        <tbody>
+          <% items.forEach(function (item) { %>
+            <tr>
+              <td><strong><%= item.participant %></strong><small><%= item.email %></small></td>
+              <td><%= item.buyerName || '—' %></td>
+              <td><%= item.nip || '—' %></td>
+              <td><span class="adm-muted"><%= item.address || '—' %></span></td>
+              <td><%= item.course || '—' %></td>
+              <td><%= h.formatMoney(item.amount) %></td>
+              <td><% if (item.invoice) { %><a href="<%= modulePrefix %>/platnosci/faktura/<%= item.invoice.id %>/pdf" target="_blank"><%= item.invoice.invoice_number %></a><% } else { %><span class="adm-status">do wystawienia</span><% } %></td>
+              <td><span class="adm-status <%= item.ksef === 'delivered' ? 'is-ok' : (item.ksef === 'rejected' ? 'is-alert' : '') %>"><%= item.invoice ? item.ksef : 'Nie wysłana' %></span></td>
+              <td class="adm-sponsor-actions">
+                <% if (item.invoice) { %>
+                  <a class="adm-button" href="<%= modulePrefix %>/platnosci/faktura/<%= item.invoice.id %>/pdf" target="_blank">PDF</a>
+                <% } else { %>
+                  <button
+                    type="button"
+                    class="adm-button"
+                    data-open-invoice-modal
+                    data-payment-id="<%= item.id %>"
+                    data-action="<%= modulePrefix %>/faktury/<%= encodeURIComponent(item.id) %>/faktura"
+                    data-buyer-name="<%= item.buyerName || '' %>"
+                    data-nip="<%= item.nip || '' %>"
+                    data-address="<%= item.address || '' %>"
+                  >Generuj</button>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>
+
+<div id="invoiceModal" class="adm-preview-modal hidden">
+  <div class="adm-preview-backdrop" data-close-invoice-modal></div>
+  <div class="adm-preview-dialog adm-sponsor-dialog">
+    <div class="adm-preview-head"><strong>Dane do faktury</strong><button type="button" class="adm-button" data-close-invoice-modal aria-label="Zamknij">✕</button></div>
+    <form method="POST" action="" class="adm-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <label>Nazwa / Firma<input type="text" name="buyerName" id="mName" required /></label>
+      <label>Adres<textarea name="buyerAddress" id="mAddress" rows="3"></textarea></label>
+      <label>NIP<input type="text" name="buyerNip" id="mNip" /></label>
+      <button type="submit" class="adm-button adm-button-primary">Generuj fakturę PDF</button>
+    </form>
+  </div>
+</div>
+
+<script src="/admin-assets/shared/scripts/invoice-modal.js" defer></script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  document.getElementById('exportXlsx').addEventListener('click', async function () {
+    const button = this;
+    button.disabled = true;
+    try {
+      if (!window.XLSX) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+          script.integrity = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
+          script.crossOrigin = 'anonymous';
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      const response = await fetch('<%= modulePrefix %>/faktury/export.json' + location.search);
+      const data = await response.json();
+      const rows = data.rows || [];
+      const headers = rows.length ? Object.keys(rows[0]) : ['Uczestnik'];
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows.map((row) => headers.map((key) => row[key] ?? ''))]);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Faktury');
+      XLSX.writeFile(workbook, 'faktury.xlsx');
+    } catch (error) { alert('Nie udało się wygenerować eksportu: ' + error.message); }
+    finally { button.disabled = false; }
+  });
+</script>

@@ -1,215 +1,363 @@
-<% const c = locals.course || {}; const _program = Array.isArray(c.program) ? c.program : []; const _prices = Array.isArray(c.info_prices) ? c.info_prices : []; %>
-<script>
-      // ── Dane istniejące (z serwera) ──
-      const EXISTING_PROGRAM = <%- JSON.stringify(_program) %>;
-      const EXISTING_PRICES = <%- JSON.stringify(_prices) %>;
+<%
+  const c = locals.course || {};
+  const _program = Array.isArray(c.program) ? c.program : [];
+  const _prices = Array.isArray(c.info_prices) ? c.info_prices : [];
+  const _meals = Array.isArray(c.meal_options) ? c.meal_options : [];
+  const _dishes = Array.isArray(c.dishes) ? c.dishes : [];
+  const cdnCloud = locals.cloudName || "";
+  const cdnPreset = locals.uploadPreset || "";
+  const _kursFormPayload = {
+    program: _program,
+    prices: _prices,
+    meals: _meals,
+    dishes: _dishes,
+    cloudName: cdnCloud,
+    uploadPreset: cdnPreset,
+    adminPrefix: locals.adminPrefix || "",
+  };
+%>
+<script type="application/json" id="kursFormData"><%- safeJson(_kursFormPayload) %></script>
+<% if (cdnCloud && cdnPreset) { %>
+<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
+<% } %>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+(function () {
+  var formDataEl = document.getElementById('kursFormData');
+  var FORM_DATA = {};
+  try {
+    FORM_DATA = JSON.parse((formDataEl && formDataEl.textContent) || '{}') || {};
+  } catch (_) {
+    FORM_DATA = {};
+  }
 
-      // ── Program: dni kursu (max 3) ──
-      const daysContainer = document.getElementById('daysContainer');
+  var EXISTING_PROGRAM = Array.isArray(FORM_DATA.program) ? FORM_DATA.program : [];
+  var EXISTING_PRICES = Array.isArray(FORM_DATA.prices) ? FORM_DATA.prices : [];
+  var EXISTING_MEALS = Array.isArray(FORM_DATA.meals) ? FORM_DATA.meals : [];
+  var EXISTING_DISHES = Array.isArray(FORM_DATA.dishes) ? FORM_DATA.dishes : [];
+  var CDN_CLOUD = String(FORM_DATA.cloudName || '');
+  var CDN_PRESET = String(FORM_DATA.uploadPreset || '');
+  var ADMIN_PREFIX = String(FORM_DATA.adminPrefix || '');
 
-      
+  function safeHttpUrl(raw) {
+    try {
+      var parsed = new URL(String(raw || '').trim());
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+    } catch (_) {
+      return '';
+    }
+  }
 
-      function eventRow(dayIdx, value) {
-        const div = document.createElement('div');
-        div.className = 'flex items-start gap-2';
-        div.innerHTML = `
-          <textarea name="program[${dayIdx}][events][0]" rows="2"
-            class="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm font-mono outline-none focus:border-red-400"
-            placeholder="13:45 **otwarcie**">${value || ''}</textarea>
-          <button type="button" class="rmEvent px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs shrink-0">✕</button>`;
-        div.querySelector('.rmEvent').addEventListener('click', () => {
-          div.remove();
-          reindexEvents(dayIdx);
-        });
-        return div;
-      }
+  function makeRemoveBtn(className) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = className;
+    btn.textContent = '✕';
+    return btn;
+  }
 
-      function reindexEvents(dayIdx) {
-        const dayDiv = daysContainer.children[dayIdx];
-        if (!dayDiv) return;
-        dayDiv.querySelectorAll('.space-y-2 textarea').forEach((ta, j) => {
-          ta.name = `program[${dayIdx}][events][${j}]`;
-        });
-      }
+  // ── Program: dni kursu (max 3) ──
+  var daysContainer = document.getElementById('daysContainer');
 
-      function dayBlock(day, idx) {
-        const div = document.createElement('div');
-        div.className = 'border border-gray-200 dark:border-slate-700 rounded-lg p-4 space-y-3';
-        div.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold text-gray-700 dark:text-slate-300">Dzień ${idx + 1}</span>
-            <button type="button" class="rmDay text-xs text-red-600 dark:text-red-400 hover:underline">Usuń dzień</button>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Data</label>
-            <input type="date" name="program[${idx}][date]" value="${day.date || ''}"
-              class="w-full sm:w-56 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
-          </div>
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="text-xs font-medium text-gray-500 dark:text-slate-400">Wydarzenia</label>
-              <button type="button" class="addEvent px-2.5 py-1 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs font-medium hover:bg-gray-200">+ Dodaj wydarzenie</button>
-            </div>
-            <div class="space-y-2"></div>
-          </div>`;
-        div.querySelector('.rmDay').addEventListener('click', () => { div.remove(); reindexDays(); });
-        div.querySelector('.addEvent').addEventListener('click', () => {
-          div.querySelector('.space-y-2').appendChild(eventRow(idx, ''));
-          reindexEvents(idx);
-        });
+  function reindexEvents(dayIdx) {
+    var dayDiv = daysContainer.children[dayIdx];
+    if (!dayDiv) return;
+    dayDiv.querySelectorAll('.space-y-2 textarea').forEach(function (ta, j) {
+      ta.name = 'program[' + dayIdx + '][events][' + j + ']';
+    });
+  }
 
-        // istniejące wydarzenia (tablica LUB stary string po liniach)
-        const list = div.querySelector('.space-y-2');
-        let existing = day.events;
-        if (typeof existing === 'string') existing = existing.split('\n');
-        (Array.isArray(existing) && existing.length ? existing : ['']).forEach(e => {
-          list.appendChild(eventRow(idx, (e || '').trim()));
-        });
-        reindexEvents(idx);
-        return div;
-      }
+  function eventRow(dayIdx, value) {
+    var div = document.createElement('div');
+    div.className = 'flex items-start gap-2';
 
-      function reindexDays() {
-        [...daysContainer.children].forEach((div, i) => {
-          div.querySelector('span').textContent = `Dzień ${i + 1}`;
-          div.querySelector('input[type=date]').name = `program[${i}][date]`;
-          reindexEvents(i);
-        });
-        document.getElementById('addDayBtn').disabled = daysContainer.children.length >= 3;
-      }
+    var ta = document.createElement('textarea');
+    ta.name = 'program[' + dayIdx + '][events][0]';
+    ta.rows = 2;
+    ta.className = 'flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm font-mono outline-none focus:border-red-400';
+    ta.placeholder = '13:45 **otwarcie**';
+    ta.value = value == null ? '' : String(value);
 
-      (EXISTING_PROGRAM.length ? EXISTING_PROGRAM : [{ date: '', events: [] }]).forEach((d, i) => {
-        if (i < 3) daysContainer.appendChild(dayBlock(d, i));
-      });
-      document.getElementById('addDayBtn').addEventListener('click', () => {
+    var rmBtn = makeRemoveBtn('rmEvent px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs shrink-0');
+    rmBtn.addEventListener('click', function () {
+      div.remove();
+      reindexEvents(dayIdx);
+    });
+
+    div.append(ta, rmBtn);
+    return div;
+  }
+
+  function reindexDays() {
+    Array.from(daysContainer.children).forEach(function (div, i) {
+      var heading = div.querySelector('[data-day-heading]');
+      if (heading) heading.textContent = 'Dzień ' + (i + 1);
+      var dateInput = div.querySelector('input[type="date"]');
+      if (dateInput) dateInput.name = 'program[' + i + '][date]';
+      reindexEvents(i);
+    });
+    var addDayBtn = document.getElementById('addDayBtn');
+    if (addDayBtn) addDayBtn.disabled = daysContainer.children.length >= 3;
+  }
+
+  function dayBlock(day, idx) {
+    var div = document.createElement('div');
+    div.className = 'border border-gray-200 dark:border-slate-700 rounded-lg p-4 space-y-3';
+
+    var head = document.createElement('div');
+    head.className = 'flex items-center justify-between';
+    var titleSpan = document.createElement('span');
+    titleSpan.setAttribute('data-day-heading', '1');
+    titleSpan.className = 'text-sm font-semibold text-gray-700 dark:text-slate-300';
+    titleSpan.textContent = 'Dzień ' + (idx + 1);
+
+    var rmDay = document.createElement('button');
+    rmDay.type = 'button';
+    rmDay.className = 'rmDay text-xs text-red-600 dark:text-red-400 hover:underline';
+    rmDay.textContent = 'Usuń dzień';
+    rmDay.addEventListener('click', function () {
+      div.remove();
+      reindexDays();
+    });
+    head.append(titleSpan, rmDay);
+
+    var dateWrap = document.createElement('div');
+    var dateLabel = document.createElement('label');
+    dateLabel.className = 'block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1';
+    dateLabel.textContent = 'Data';
+    var dateInput = document.createElement('input');
+    dateInput.type = 'date';
+    dateInput.name = 'program[' + idx + '][date]';
+    dateInput.value = day && day.date ? String(day.date) : '';
+    dateInput.className = 'w-full sm:w-56 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400';
+    dateWrap.append(dateLabel, dateInput);
+
+    var eventsWrap = document.createElement('div');
+    var eventsHead = document.createElement('div');
+    eventsHead.className = 'flex items-center justify-between mb-1';
+    var eventsLabel = document.createElement('label');
+    eventsLabel.className = 'text-xs font-medium text-gray-500 dark:text-slate-400';
+    eventsLabel.textContent = 'Wydarzenia';
+    var addEventBtn = document.createElement('button');
+    addEventBtn.type = 'button';
+    addEventBtn.className = 'addEvent px-2.5 py-1 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-lg text-xs font-medium hover:bg-gray-200';
+    addEventBtn.textContent = '+ Dodaj wydarzenie';
+    eventsHead.append(eventsLabel, addEventBtn);
+
+    var list = document.createElement('div');
+    list.className = 'space-y-2';
+    eventsWrap.append(eventsHead, list);
+
+    addEventBtn.addEventListener('click', function () {
+      var currentIdx = Array.from(daysContainer.children).indexOf(div);
+      list.appendChild(eventRow(currentIdx >= 0 ? currentIdx : idx, ''));
+      reindexEvents(currentIdx >= 0 ? currentIdx : idx);
+    });
+
+    div.append(head, dateWrap, eventsWrap);
+
+    var existing = day && day.events;
+    if (typeof existing === 'string') existing = existing.split('\n');
+    (Array.isArray(existing) && existing.length ? existing : ['']).forEach(function (e) {
+      list.appendChild(eventRow(idx, String(e || '').trim()));
+    });
+    reindexEvents(idx);
+    return div;
+  }
+
+  if (daysContainer) {
+    (EXISTING_PROGRAM.length ? EXISTING_PROGRAM : [{ date: '', events: [] }]).forEach(function (d, i) {
+      if (i < 3) daysContainer.appendChild(dayBlock(d, i));
+    });
+    var addDayBtnEl = document.getElementById('addDayBtn');
+    if (addDayBtnEl) {
+      addDayBtnEl.addEventListener('click', function () {
         if (daysContainer.children.length >= 3) return;
         daysContainer.appendChild(dayBlock({}, daysContainer.children.length));
         reindexDays();
       });
+    }
+  }
 
-      
-      // ── Ceny hotelowe ──
-      const pricesContainer = document.getElementById('pricesContainer');
+  // ── Ceny hotelowe ──
+  var pricesContainer = document.getElementById('pricesContainer');
 
-      function reindexPrices() {
-        [...pricesContainer.children].forEach((div, i) => {
-          div.querySelectorAll('input')[0].name = `price_option[${i}][price]`;
-          div.querySelectorAll('input')[1].name = `price_option[${i}][room]`;
-        });
-      }
+  function reindexPrices() {
+    Array.from(pricesContainer.children).forEach(function (div, i) {
+      var inputs = div.querySelectorAll('input');
+      if (inputs[0]) inputs[0].name = 'price_option[' + i + '][price]';
+      if (inputs[1]) inputs[1].name = 'price_option[' + i + '][room]';
+    });
+  }
 
-      function priceRow(p) {
-        const div = document.createElement('div');
-        div.className = 'flex items-center gap-2';
-        div.innerHTML = `
-          <input type="text" name="price_option[0][price]" value="${p.price ?? ''}" placeholder="Cena (zł)" inputmode="numeric"
-            class="w-32 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
-          <input type="text" name="price_option[0][room]" value="${p.room || ''}" placeholder="pokój jednoosobowy"
-            class="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
-          <button type="button" class="rmPrice px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs">✕</button>`;
-        div.querySelector('.rmPrice').addEventListener('click', () => { div.remove(); reindexPrices(); });
-        return div;
-      }
+  function priceRow(p) {
+    var div = document.createElement('div');
+    div.className = 'flex items-center gap-2';
 
-      (EXISTING_PRICES.length ? EXISTING_PRICES : []).forEach(p => pricesContainer.appendChild(priceRow(p)));
+    var priceInput = document.createElement('input');
+    priceInput.type = 'text';
+    priceInput.name = 'price_option[0][price]';
+    priceInput.value = p && p.price != null ? String(p.price) : '';
+    priceInput.placeholder = 'Cena (zł)';
+    priceInput.inputMode = 'numeric';
+    priceInput.className = 'w-32 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400';
+
+    var roomInput = document.createElement('input');
+    roomInput.type = 'text';
+    roomInput.name = 'price_option[0][room]';
+    roomInput.value = p && p.room ? String(p.room) : '';
+    roomInput.placeholder = 'pokój jednoosobowy';
+    roomInput.className = 'flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400';
+
+    var rmBtn = makeRemoveBtn('rmPrice px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs');
+    rmBtn.addEventListener('click', function () {
+      div.remove();
       reindexPrices();
-      document.getElementById('addPriceBtn').addEventListener('click', () => {
+    });
+
+    div.append(priceInput, roomInput, rmBtn);
+    return div;
+  }
+
+  if (pricesContainer) {
+    EXISTING_PRICES.forEach(function (p) { pricesContainer.appendChild(priceRow(p)); });
+    reindexPrices();
+    var addPriceBtn = document.getElementById('addPriceBtn');
+    if (addPriceBtn) {
+      addPriceBtn.addEventListener('click', function () {
         pricesContainer.appendChild(priceRow({}));
         reindexPrices();
       });
+    }
+  }
 
+  // ── Posiłki i dania ──
+  var mealsContainer = document.getElementById('mealsContainer');
 
-      // ── Dane istniejące: posiłki i dania ──
-      const EXISTING_MEALS = <%- JSON.stringify(Array.isArray(c.meal_options) ? c.meal_options : []) %>;
-      const EXISTING_DISHES = <%- JSON.stringify(Array.isArray(c.dishes) ? c.dishes : []) %>;
+  function reindexMeals() {
+    Array.from(mealsContainer.children).forEach(function (div, i) {
+      var inputs = div.querySelectorAll('input');
+      if (inputs[0]) inputs[0].name = 'meal_option[' + i + '][label]';
+      if (inputs[1]) inputs[1].name = 'meal_option[' + i + '][price]';
+      if (inputs[2]) inputs[2].name = 'meal_option[' + i + '][available]';
+    });
+  }
 
-      const mealsContainer = document.getElementById('mealsContainer');
+  function mealRow(m) {
+    var div = document.createElement('div');
+    div.className = 'flex flex-wrap items-center gap-2';
 
+    var labelInput = document.createElement('input');
+    labelInput.type = 'text';
+    labelInput.name = 'meal_option[0][label]';
+    labelInput.value = m && m.label ? String(m.label) : '';
+    labelInput.placeholder = 'Obiad (zupa i danie główne) - dwa dni';
+    labelInput.className = 'flex-1 min-w-[220px] px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400';
 
-      function reindexMeals() {
-        [...mealsContainer.children].forEach((div, i) => {
-          const inputs = div.querySelectorAll('input');
-          inputs[0].name = `meal_option[${i}][label]`;
-          inputs[1].name = `meal_option[${i}][price]`;
-          inputs[2].name = `meal_option[${i}][available]`;
-        });
-      }
+    var priceInput = document.createElement('input');
+    priceInput.type = 'text';
+    priceInput.name = 'meal_option[0][price]';
+    priceInput.value = m && m.price != null ? String(m.price) : '';
+    priceInput.placeholder = '180';
+    priceInput.inputMode = 'numeric';
+    priceInput.className = 'w-28 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400';
 
+    var availLabel = document.createElement('label');
+    availLabel.className = 'flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400 cursor-pointer';
+    var availCheck = document.createElement('input');
+    availCheck.type = 'checkbox';
+    availCheck.name = 'meal_option[0][available]';
+    availCheck.value = '1';
+    availCheck.className = 'w-4 h-4 accent-red-600';
+    availCheck.checked = Boolean(m && m.available);
+    availLabel.append(availCheck, document.createTextNode(' dostępne'));
 
-      function mealRow(m) {
-        const div = document.createElement('div');
-        div.className = 'flex flex-wrap items-center gap-2';
-        div.innerHTML = `
-          <input type="text" name="meal_option[0][label]" value="${m.label || ''}" placeholder="Obiad (zupa i danie główne) - dwa dni"
-            class="flex-1 min-w-[220px] px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
-          <input type="text" name="meal_option[0][price]" value="${m.price ?? ''}" placeholder="180" inputmode="numeric"
-            class="w-28 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
-          <label class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400 cursor-pointer">
-            <input type="checkbox" name="meal_option[0][available]" value="1" class="w-4 h-4 accent-red-600" ${m.available ? 'checked' : ''}> dostępne
-          </label>
-          <button type="button" class="rmMeal px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs">✕</button>`;
-        div.querySelector('.rmMeal').addEventListener('click', () => { div.remove(); reindexMeals(); });
-        return div;
-      }
-
-
-      (EXISTING_MEALS.length ? EXISTING_MEALS : []).forEach(m => mealsContainer.appendChild(mealRow(m)));
+    var rmBtn = makeRemoveBtn('rmMeal px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs');
+    rmBtn.addEventListener('click', function () {
+      div.remove();
       reindexMeals();
-      document.getElementById('addMealBtn').addEventListener('click', () => {
+    });
+
+    div.append(labelInput, priceInput, availLabel, rmBtn);
+    return div;
+  }
+
+  if (mealsContainer) {
+    EXISTING_MEALS.forEach(function (m) { mealsContainer.appendChild(mealRow(m)); });
+    reindexMeals();
+    var addMealBtn = document.getElementById('addMealBtn');
+    if (addMealBtn) {
+      addMealBtn.addEventListener('click', function () {
         mealsContainer.appendChild(mealRow({}));
         reindexMeals();
       });
+    }
+  }
 
-      function reindexDishes() {
-        [...dishesContainer.children].forEach((div, i) => {
-          div.querySelector('input').name = `dish[${i}][name]`;
-        });
-      }
+  var dishesContainer = document.getElementById('dishesContainer');
 
-      const dishesContainer = document.getElementById('dishesContainer');
-      function dishRow(d) {
-        const div = document.createElement('div');
-        div.className = 'flex items-center gap-2';
-        div.innerHTML = `
-          <input type="text" name="dish[0][name]" value="${d.name || ''}" placeholder="Danie wegetariańskie"
-            class="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400">
-          <button type="button" class="rmDish px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs">✕</button>`;
-        div.querySelector('.rmDish').addEventListener('click', () => { div.remove(); reindexDishes(); });
-        return div;
-      }
-      (EXISTING_DISHES.length ? EXISTING_DISHES : []).forEach(d => dishesContainer.appendChild(dishRow(d)));
+  function reindexDishes() {
+    Array.from(dishesContainer.children).forEach(function (div, i) {
+      var input = div.querySelector('input');
+      if (input) input.name = 'dish[' + i + '][name]';
+    });
+  }
+
+  function dishRow(d) {
+    var div = document.createElement('div');
+    div.className = 'flex items-center gap-2';
+
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.name = 'dish[0][name]';
+    input.value = d && d.name ? String(d.name) : '';
+    input.placeholder = 'Danie wegetariańskie';
+    input.className = 'flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm outline-none focus:border-red-400';
+
+    var rmBtn = makeRemoveBtn('rmDish px-2 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-xs');
+    rmBtn.addEventListener('click', function () {
+      div.remove();
       reindexDishes();
-      document.getElementById('addDishBtn').addEventListener('click', () => {
+    });
+
+    div.append(input, rmBtn);
+    return div;
+  }
+
+  if (dishesContainer) {
+    EXISTING_DISHES.forEach(function (d) { dishesContainer.appendChild(dishRow(d)); });
+    reindexDishes();
+    var addDishBtn = document.getElementById('addDishBtn');
+    if (addDishBtn) {
+      addDishBtn.addEventListener('click', function () {
         dishesContainer.appendChild(dishRow({}));
         reindexDishes();
       });
-    </script>
-  
-<%
-  const cdnCloud = locals.cloudName || "";
-  const cdnPreset = locals.uploadPreset || "";
-%>
-
-<% if (cdnCloud && cdnPreset) { %>
-<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
-<% } %>
-<script>
-(function () {
-  // ══════════ Upload zdjęć: wspólny komponent v2-image-field ══════════
-  var CDN_CLOUD = <%- JSON.stringify(cdnCloud) %>;
-  var CDN_PRESET = <%- JSON.stringify(cdnPreset) %>;
+    }
+  }
 
   // ══════════ 2) Lekki edytor markdown: pasek narzędzi + podgląd ══════════
   function mdToHtml(src) {
-    function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
     var lines = esc(src).split('\n');
-    var html = '', list = null;
+    var html = '';
+    var list = null;
     function inline(s) {
       return s
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\*([^*]+)\*/g, '<em>$1</em>')
         .replace(/~~([^~]+)~~/g, '<del>$1</del>')
-        .replace(/\[([^\]]+)\]\((https?:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-blue-600 dark:text-blue-400 underline">$1</a>');
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)&quot;&#39;<>]+)\)/g, function (_m, label, url) {
+          var clean = safeHttpUrl(url.replace(/&amp;/g, '&'));
+          if (!clean) return label;
+          return '<a href="' + esc(clean) + '" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 underline">' + label + '</a>';
+        });
     }
     function closeList() { if (list) { html += '</' + list + '>'; list = null; } }
     lines.forEach(function (raw) {
@@ -239,12 +387,34 @@
     ta.selectionEnd = s + before.length + sel.length;
     ta.dispatchEvent(new Event('input'));
   }
+
+  function renderPreviewImg(url, className) {
+    var prev = document.getElementById('mdlPrev');
+    if (!prev) return;
+    prev.replaceChildren();
+    var clean = safeHttpUrl(url);
+    if (!clean) return;
+    var img = document.createElement('img');
+    img.src = clean;
+    img.alt = 'Podgląd';
+    img.className = className;
+    prev.appendChild(img);
+  }
+
+  function setGridMessage(grid, text, isError) {
+    grid.replaceChildren();
+    var p = document.createElement('p');
+    p.className = 'col-span-full text-sm py-8 text-center ' + (isError ? 'text-red-500' : 'text-gray-400');
+    p.textContent = text;
+    grid.appendChild(p);
+  }
+
   window.openMdLink = function (ta) {
     window._mdTarget = ta;
     document.getElementById('mdlText').value = '';
     document.getElementById('mdlUrl').value = '';
     document.getElementById('mdlHref').value = '';
-    document.getElementById('mdlPrev').innerHTML = '';
+    document.getElementById('mdlPrev').replaceChildren();
     document.getElementById('mdLinkModal').classList.remove('hidden');
     document.getElementById('mdLinkModal').classList.add('flex');
     setTimeout(function () { document.getElementById('mdlText').focus(); }, 50);
@@ -256,9 +426,11 @@
   window.insertMdLink = function () {
     var ta = window._mdTarget;
     var text = document.getElementById('mdlText').value.trim();
-    var url = document.getElementById('mdlUrl').value.trim();
-    if (!url) { alert('Podaj adres URL.'); return; }
-    var href = (document.getElementById('mdlHref').value || '').trim();
+    var url = safeHttpUrl(document.getElementById('mdlUrl').value);
+    if (!url) { alert('Podaj poprawny adres URL (http/https).'); return; }
+    var rawHref = (document.getElementById('mdlHref').value || '').trim();
+    var href = rawHref ? safeHttpUrl(rawHref) : '';
+    if (rawHref && !href) { alert('Podaj poprawny adres linku (http/https).'); return; }
     var snippet = '![' + text + '](' + url + ')';
     if (href) snippet = '[' + snippet + '](' + href + ')';
     if (ta) {
@@ -270,6 +442,7 @@
     }
     window.closeMdLink();
   };
+
   // ── Galeria: wybór istniejącego zdjęcia z modułu Media ──
   window.openGallery = function () {
     document.getElementById('galleryModal').classList.remove('hidden');
@@ -282,62 +455,93 @@
   };
   function loadGal(q) {
     var grid = document.getElementById('galGrid');
-    grid.innerHTML = '<p class="col-span-full text-sm text-gray-400 py-8 text-center">Ładowanie…</p>';
-    fetch('<%= adminPrefix %>/api/media?max=100')
+    setGridMessage(grid, 'Ładowanie…', false);
+    fetch(ADMIN_PREFIX + '/api/media?max=100')
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (!j.resources) { grid.innerHTML = '<p class="col-span-full text-sm text-red-500 py-8 text-center">' + (j.error || 'Błąd') + '</p>'; return; }
+        if (!j.resources) { setGridMessage(grid, j.error || 'Błąd', true); return; }
         var items = j.resources.filter(function (x) {
-          return !q || x.public_id.toLowerCase().indexOf(q.toLowerCase()) !== -1;
+          return !q || String(x.public_id || '').toLowerCase().indexOf(q.toLowerCase()) !== -1;
         });
-        if (!items.length) { grid.innerHTML = '<p class="col-span-full text-sm text-gray-400 py-8 text-center">Brak zdjęć.</p>'; return; }
-        grid.innerHTML = '';
+        if (!items.length) { setGridMessage(grid, 'Brak zdjęć.', false); return; }
+        grid.replaceChildren();
         items.forEach(function (x) {
+          var thumbUrl = safeHttpUrl(x.thumb);
+          var fullUrl = safeHttpUrl(x.url);
           var b = document.createElement('button');
           b.type = 'button';
           b.className = 'group relative aspect-[4/3] rounded-lg overflow-hidden border border-gray-200 dark:border-slate-700 hover:border-red-400 focus:outline-none';
-          b.innerHTML =
-            '<img src="' + x.thumb + '" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />' +
-            '<span class="absolute bottom-0 left-0 right-0 text-[10px] font-mono bg-black/50 text-white px-1 py-0.5 truncate">' + x.public_id + '</span>';
+          if (thumbUrl) {
+            var img = document.createElement('img');
+            img.src = thumbUrl;
+            img.alt = String(x.public_id || '');
+            img.loading = 'lazy';
+            img.className = 'w-full h-full object-cover group-hover:scale-105 transition-transform';
+            b.appendChild(img);
+          }
+          var caption = document.createElement('span');
+          caption.className = 'absolute bottom-0 left-0 right-0 text-[10px] font-mono bg-black/50 text-white px-1 py-0.5 truncate';
+          caption.textContent = String(x.public_id || '');
+          b.appendChild(caption);
+
           b.addEventListener('click', function () {
-            document.getElementById('mdlUrl').value = x.url;
-            document.getElementById('mdlPrev').innerHTML =
-              '<img src="' + x.thumb + '" class="h-10 rounded border border-gray-200 dark:border-slate-700" />';
+            document.getElementById('mdlUrl').value = fullUrl;
+            renderPreviewImg(thumbUrl, 'h-10 rounded border border-gray-200 dark:border-slate-700');
             window.closeGallery();
           });
           grid.appendChild(b);
         });
       })
       .catch(function (e) {
-        grid.innerHTML = '<p class="col-span-full text-sm text-red-500 py-8 text-center">' + e.message + '</p>';
+        setGridMessage(grid, e && e.message ? e.message : 'Błąd ładowania galerii', true);
       });
   }
-  document.getElementById('galSearch').addEventListener('input', function () {
-    loadGal(this.value);
-  });
-  document.getElementById('mdlUpload').addEventListener('click', function () {
-    if (!window.cloudinary) { alert('Widget Cloudinary niedostępny.'); return; }
-    cloudinary.createUploadWidget(
-      { cloudName: CDN_CLOUD, uploadPreset: CDN_PRESET, folder: 'courses', multiple: false,
-        maxFileSize: 20000000, clientAllowedFormats: ['jpg','jpeg','png','webp','svg','gif','pdf','mp4','mov'] },
-      function (err, res) {
-        if (!err && res && res.event === 'success') {
-          document.getElementById('mdlUrl').value = res.info.secure_url;
-          document.getElementById('mdlPrev').innerHTML =
-            '<img src="' + res.info.secure_url.replace('/upload/', '/upload/w_160,h_80,c_fit/') +
-            '" class="h-14 rounded border border-gray-200 dark:border-slate-700" />';
+
+  var galSearch = document.getElementById('galSearch');
+  if (galSearch) galSearch.addEventListener('input', function () { loadGal(this.value); });
+
+  var mdlUpload = document.getElementById('mdlUpload');
+  if (mdlUpload) {
+    mdlUpload.addEventListener('click', function () {
+      if (!window.cloudinary) { alert('Widget Cloudinary niedostępny.'); return; }
+      cloudinary.createUploadWidget(
+        {
+          cloudName: CDN_CLOUD,
+          uploadPreset: CDN_PRESET,
+          folder: 'courses',
+          multiple: false,
+          maxFileSize: 20000000,
+          clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp', 'svg', 'gif', 'pdf', 'mp4', 'mov'],
+        },
+        function (err, res) {
+          if (!err && res && res.event === 'success') {
+            var secureUrl = safeHttpUrl(res.info && res.info.secure_url);
+            if (!secureUrl) return;
+            document.getElementById('mdlUrl').value = secureUrl;
+            renderPreviewImg(
+              secureUrl.replace('/upload/', '/upload/w_160,h_80,c_fit/'),
+              'h-14 rounded border border-gray-200 dark:border-slate-700'
+            );
+          }
         }
-      }
-    ).open();
+      ).open();
+    });
+  }
+
+  var mdlCancel = document.getElementById('mdlCancel');
+  if (mdlCancel) mdlCancel.addEventListener('click', window.closeMdLink);
+  document.querySelectorAll('[data-close-md-link]').forEach(function (el) {
+    el.addEventListener('click', window.closeMdLink);
   });
-  document.getElementById('mdlCancel').addEventListener('click', window.closeMdLink);
-  document.getElementById('mdlInsert').addEventListener('click', window.insertMdLink);
-  document.getElementById('mdlPick').addEventListener('click', function () {
-    window.openGallery();
+  document.querySelectorAll('[data-close-gallery]').forEach(function (el) {
+    el.addEventListener('click', window.closeGallery);
   });
+  var mdlInsert = document.getElementById('mdlInsert');
+  if (mdlInsert) mdlInsert.addEventListener('click', window.insertMdLink);
+  var mdlPick = document.getElementById('mdlPick');
+  if (mdlPick) mdlPick.addEventListener('click', function () { window.openGallery(); });
 
   document.querySelectorAll('textarea.md').forEach(function (ta) {
-    // pasek narzędzi
     var bar = document.createElement('div');
     bar.className = 'flex flex-wrap items-center gap-1 mb-1';
     bar.innerHTML =
@@ -349,7 +553,6 @@
       '<button type="button" data-md="prev" class="ml-auto px-2.5 py-1 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded text-xs font-medium hover:bg-blue-100">Podgląd</button>';
     ta.parentNode.insertBefore(bar, ta);
 
-    // podgląd
     var prev = document.createElement('div');
     prev.className = 'hidden mt-2 p-4 bg-gray-50 dark:bg-slate-900/60 border border-gray-200 dark:border-slate-700 rounded-lg text-sm text-gray-800 dark:text-slate-200';
     ta.parentNode.insertBefore(prev, ta.nextSibling);

@@ -288,7 +288,7 @@ const TEMPLATES = {
           materialsList:
             "Skrypty i prezentacje z wykładów\nWytyczne i algorytmy postępowania\nMateriały uzupełniające",
           ctaLabel: "Otwórz materiały w panelu",
-          ctaUrl: `${PANEL_URL}/materialy`,
+          ctaUrl: `${PANEL_URL}/kursy`,
         },
       };
     },
@@ -373,6 +373,32 @@ const TEMPLATES = {
 // TRANSACTIONAL_TEMPLATES — systemowe, NIE widoczne w module „Maile"
 // Wywoływane z kodu (mailer.js): dane dynamiczne doklejane do values.
 // ═══════════════════════════════════════════════════════════════
+
+function teamReminder({ key, name, description, icon, subject, intro }) {
+  return {
+    key,
+    name,
+    description,
+    icon,
+    transactional: true,
+    fields: [
+      { key: "heading", label: "Nagłówek", type: "text" },
+      { key: "intro", label: "Wstęp", type: "textarea", rows: 2 },
+    ],
+    defaults: () => ({ subject, preheader: subject, values: { heading: name, intro } }),
+    render({ subject: finalSubject, preheader, values, recipient }) {
+      const content = [
+        greeting(recipient),
+        `<p>${nl2br(values.intro)}</p>`,
+        detailsBox([["Zamówienie", values.orderNumber]]),
+        ctaButton("Otwórz w panelu", values.panelUrl),
+        CLOSING,
+      ].join("\n");
+      const { html } = renderEmail({ preheader, title: values.heading, content });
+      return { subject: finalSubject, preheader, html, text: htmlToText(html) };
+    },
+  };
+}
 
 const TRANSACTIONAL_TEMPLATES = {
   // ── Hasło do panelu (generowane / reset) ──
@@ -536,7 +562,7 @@ const TRANSACTIONAL_TEMPLATES = {
         values: {
           heading: "Wyślij paczkę dzisiaj",
           intro:
-            "przesyłka InPost została utworzona. Paczkę trzeba wysłać dzisiaj. Pobierz etykietę PDF, spakuj zamówienie i oznacz je jako „Wysłane” w panelu — dopiero wtedy klient dostanie mail z trackingiem.",
+            "przesyłka InPost została utworzona. Paczkę trzeba wysłać dzisiaj. Pobierz etykietę PDF i spakuj zamówienie. W panelu nie trzeba nic więcej klikać — klient dostaje mail automatycznie.",
         },
       };
     },
@@ -562,36 +588,30 @@ const TRANSACTIONAL_TEMPLATES = {
     },
   },
 
-  // ── Zamówienie książek WYSŁANE (osobna akcja w panelu) ──
-  shipment_sent: {
-    key: "shipment_sent",
-    name: "Wysyłka zamówienia",
-    description: "Systemowy mail po oznaczeniu zamówienia książek jako wysłane.",
-    icon: "🚚",
+  // ── Przesyłka utworzona (zamówienie książek), z numerem śledzenia lub bez ──
+  shipment_preparing: {
+    key: "shipment_preparing",
+    name: "Paczka w przygotowaniu",
+    description: "Systemowy mail po utworzeniu przesyłki InPost w panelu.",
+    icon: "📦",
     transactional: true,
     fields: [
       { key: "heading", label: "Nagłówek", type: "text" },
       { key: "intro", label: "Wstęp", type: "textarea", rows: 3 },
-      { key: "note", label: "Uwaga o panelu", type: "textarea", rows: 3 },
+      { key: "note", label: "Uwaga o InPost", type: "textarea", rows: 2 },
     ],
     defaults() {
       return {
-        subject: "Twoja paczka jest w drodze — CEEA",
-        preheader: "Wysłaliśmy Twoje zamówienie — sprawdź, gdzie jest paczka.",
+        subject: "Przygotowujemy Twoją paczkę — CEEA",
+        preheader: "Twoje zamówienie jest przygotowywane do wysyłki.",
         values: {
-          heading: "Paczka wysłana",
-          intro:
-            "dziękujemy za zakupy w księgarni CEEA. Twoje zamówienie zostało właśnie wysłane.",
-          note:
-            "Status przesyłki możesz na bieżąco sprawdzić w panelu uczestnika — zaloguj się tym samym adresem e-mail, którego użyłeś przy zamówieniu. Jeśli nie masz jeszcze hasła, na stronie logowania kliknij „Wyślij nowe hasło”.",
+          heading: "Paczka w przygotowaniu",
+          intro: "dziękujemy za zakupy w księgarni CEEA. Przygotowujemy Twoją paczkę do wysyłki.",
+          note: "Gdy paczka zostanie umieszczona w paczkomacie, powiadomi Cię o tym InPost.",
         },
       };
     },
     render({ subject, preheader, values, recipient }) {
-      // trackingUrl wstrzykuje mailer; bez numeru śledzenia → panel uczestnika
-      const ctaLabel = values.trackingUrl ? "Śledź przesyłkę" : "Twoje zamówienia";
-      const ctaUrl = values.trackingUrl || `${PANEL_URL}/ksiazki`;
-
       const content = [
         greeting(recipient),
         `<p>${nl2br(values.intro)}</p>`,
@@ -601,7 +621,9 @@ const TRANSACTIONAL_TEMPLATES = {
           ["Numer śledzenia", values.trackingNumber],
         ]),
         values.note ? `<p>${nl2br(values.note)}</p>` : "",
-        ctaButton(ctaLabel, ctaUrl),
+        values.trackingUrl
+          ? ctaButton("Śledź przesyłkę", values.trackingUrl)
+          : ctaButton("Twoje zamówienia", `${PANEL_URL}/ksiazki`),
         CLOSING,
       ].join("\n");
 
@@ -748,6 +770,67 @@ const TRANSACTIONAL_TEMPLATES = {
       return { subject, preheader, html, text: htmlToText(html) };
     },
   },
+
+  // Kod potwierdzający adres e-mail w czacie na ceea.org.pl (services/agent/verification.js)
+  chat_code: {
+    key: "chat_code",
+    name: "Kod do czatu",
+    description: "Systemowy mail z jednorazowym kodem, który potwierdza adres e-mail w czacie.",
+    icon: "💬",
+    transactional: true,
+    fields: [
+      { key: "heading", label: "Nagłówek", type: "text" },
+      { key: "intro", label: "Wstęp", type: "textarea", rows: 3 },
+      { key: "note", label: "Uwaga", type: "textarea", rows: 2 },
+    ],
+    defaults() {
+      return {
+        subject: "Kod do czatu CEEA",
+        preheader: "Jednorazowy kod do sprawdzenia statusu (ważny 10 minut).",
+        values: {
+          heading: "Twój kod do czatu",
+          intro: "wpisz ten kod w czacie na ceea.org.pl, aby sprawdzić status zamówienia lub zapisu na kurs:",
+          note: "Kod jest ważny 10 minut. Jeśli to nie Ty prosisz o sprawdzenie statusu, zignoruj tę wiadomość i nikomu nie podawaj kodu.",
+        },
+      };
+    },
+    render({ subject, preheader, values, recipient }) {
+      const content = [
+        greeting(recipient),
+        `<p>${nl2br(values.intro)}</p>`,
+        `<p style="margin:20px 0;font-size:30px;font-weight:700;letter-spacing:6px;text-align:center">${nl2br(values.code)}</p>`,
+        infoBox(
+          `<p style="margin:0;font-size:13px;color:#991b1b">${nl2br(values.note)}</p>`
+        ),
+        CLOSING,
+      ].join("\n");
+
+      const { html } = renderEmail({
+        preheader,
+        title: values.heading,
+        content,
+      });
+      return { subject, preheader, html, text: htmlToText(html) };
+    },
+  },
+
+  // Przypomnienia po zatwierdzeniu potwierdzenia przelewu z czatu (services/agent/transferConfirmations.js)
+  transfer_booked: teamReminder({
+    key: "transfer_booked",
+    name: "Wpłata zaksięgowana",
+    description: "Przypomnienie dla zespołu: wpłata potwierdzona w czacie została zaksięgowana.",
+    icon: "💳",
+    subject: "Wpłata zaksięgowana — potwierdzenie z czatu",
+    intro: "klient przesłał w czacie potwierdzenie przelewu. Wpłata została sprawdzona i zaksięgowana w panelu.",
+  }),
+  ship_parcel: teamReminder({
+    key: "ship_parcel",
+    name: "Wyślij paczkę po wpłacie",
+    description: "Przypomnienie dla zespołu: zamówienie jest opłacone, paczkę trzeba wysłać.",
+    icon: "📦",
+    subject: "Wyślij paczkę — wpłata zaksięgowana",
+    intro: "wpłata za to zamówienie została zaksięgowana. Wyślij paczkę najpóźniej jutro. Klient czeka na przesyłkę.",
+  }),
 };
 
 module.exports = { TEMPLATES, TRANSACTIONAL_TEMPLATES };

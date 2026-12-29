@@ -1,0 +1,16 @@
+<% const commands = locals.commandItems || []; %>
+<div id="admCommandOverlay" class="adm-command-overlay" aria-hidden="true"></div>
+<div id="admCommandPalette" class="adm-command" role="dialog" aria-modal="true" aria-label="Szybkie przejście" aria-hidden="true">
+  <div class="adm-command-input-wrap">
+    <input id="admCommandInput" class="adm-command-input" type="search" placeholder="Wpisz nazwę modułu…" autocomplete="off" spellcheck="false" aria-controls="admCommandList" />
+  </div>
+  <div id="admCommandList" class="adm-command-list" role="listbox">
+    <% commands.forEach(function (item, index) { %>
+      <a class="adm-command-item <%= index === 0 ? 'is-active' : '' %>" href="<%= item.href %>" role="option" data-adm-command-item data-adm-search="<%= item.type %> <%= item.label %>">
+        <span><%= item.label %></span>
+        <span class="adm-command-type"><%= item.type %></span>
+      </a>
+    <% }) %>
+    <p id="admCommandEmpty" class="adm-command-empty" hidden>Brak wyników</p>
+  </div>
+</div>

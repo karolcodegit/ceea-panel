@@ -1,0 +1,78 @@
+<section class="adm-module" aria-label="Materiały kursu">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker"><%= course.nameCourse %></p><h1>Materiały kursu</h1><p>Pliki i odnośniki widoczne dla uczestników.</p></div>
+    <a class="adm-button" href="<%= modulePrefix %>/kursy">← Lista kursów</a>
+  </header>
+
+  <section class="adm-panel adm-form-panel">
+    <h2>Dodaj materiał</h2>
+    <form method="POST" action="<%= modulePrefix %>/kursy/<%= course.id %>/materials" class="adm-material-form" id="materialForm">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="text" name="title" id="materialTitle" placeholder="Tytuł materiału" required />
+      <div class="adm-inline-form">
+        <select name="type" id="materialType">
+          <option value="link">Link</option>
+          <option value="pdf">PDF</option>
+          <option value="jpg">Zdjęcie</option>
+          <option value="video">Wideo</option>
+        </select>
+        <input type="url" name="url" id="materialUrl" placeholder="https://…" required />
+        <% if (cloudName && uploadPreset) { %><button type="button" class="adm-button" id="materialUpload">Wgraj plik</button><% } %>
+      </div>
+      <p class="adm-upload-preview" id="materialPreview"></p>
+      <button class="adm-button adm-button-primary" type="submit">Dodaj materiał</button>
+    </form>
+  </section>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Materiały kursu</h2><span><%= materials.length %></span></div>
+    <% if (!materials.length) { %>
+      <p class="adm-empty-copy">Brak materiałów — dodaj pierwszy powyżej.</p>
+    <% } else { %>
+      <div class="adm-material-list">
+        <% materials.forEach(function (material) { %>
+          <% const type = material.type || 'link'; const typeIcon = type === 'pdf' ? 'pdf' : type === 'jpg' ? 'media' : type === 'video' ? 'video' : 'link'; const typeLabel = type === 'pdf' ? 'PDF' : type === 'jpg' ? 'Zdjęcie' : type === 'video' ? 'Wideo' : 'Link'; %>
+          <div>
+            <span class="adm-file-type is-<%= type %>"><%- include('../../../shared/components/icon', { name: typeIcon }) %><%= typeLabel %></span>
+            <strong><%= material.title %></strong>
+            <div>
+              <% const safeMatUrl = h.safeHttpUrl(material.url); %>
+              <% if (safeMatUrl) { %>
+                <a href="<%= safeMatUrl %>" target="_blank" rel="noopener noreferrer">Otwórz</a>
+              <% } else { %>
+                <span class="adm-muted">Nieprawidłowy URL</span>
+              <% } %>
+              <form method="POST" action="<%= modulePrefix %>/materials/<%= material.id %>/delete" data-confirm="Usunąć ten materiał?">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <button type="submit">Usuń</button>
+              </form>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</section>
+
+<% if (cloudName && uploadPreset) { %>
+<script src="https://widget.cloudinary.com/v2.0/global/all.js"></script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  document.getElementById('materialUpload').addEventListener('click', function () {
+    cloudinary.createUploadWidget({
+      cloudName: <%- h.safeJson(cloudName) %>,
+      uploadPreset: <%- h.safeJson(uploadPreset) %>,
+      resource_type: 'auto', sources: ['local', 'url'], multiple: false, maxFileSize: 50000000,
+      clientAllowedFormats: ['pdf', 'mp4', 'mov', 'avi', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'],
+      showPoweredBy: false
+    }, function (error, result) {
+      if (error || !result || result.event !== 'success') return;
+      var info = result.info;
+      document.getElementById('materialUrl').value = info.secure_url;
+      var type = info.format === 'pdf' ? 'pdf' : info.resource_type === 'video' ? 'video' : info.resource_type === 'image' ? 'jpg' : 'link';
+      document.getElementById('materialType').value = type;
+      if (!document.getElementById('materialTitle').value) document.getElementById('materialTitle').value = info.original_filename || 'Materiał';
+      document.getElementById('materialPreview').textContent = 'Przesłano: ' + (info.original_filename || info.secure_url);
+    }).open();
+  });
+</script>
+<% } %>

@@ -133,7 +133,7 @@
     <button
       type="button"
       class="flash-close"
-      onclick="dismissFlash(this)"
+      data-flash-dismiss
       aria-label="Zamknij"
     >
       ✕
@@ -143,7 +143,7 @@
   <% }) %>
 </div>
 
-<script>
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
   function dismissFlash(btn) {
     const t = btn.closest(".flash-toast");
     if (!t) return;
@@ -154,6 +154,9 @@
     t.classList.add("is-hiding");
     setTimeout(() => t.remove(), 250);
   }
+  document.querySelectorAll("[data-flash-dismiss]").forEach((btn) => {
+    btn.addEventListener("click", () => dismissFlash(btn));
+  });
   document.querySelectorAll(".flash-toast").forEach((t) => {
     let timer = setTimeout(() => hideFlash(t), 7000);
     t.addEventListener("mouseenter", () => clearTimeout(timer));

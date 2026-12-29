@@ -1,0 +1,36 @@
+<section class="adm-module" aria-label="Uczestnicy kursu">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker"><%= course.nameCourse %></p><h1>Uczestnicy</h1><p>Zarządzanie zapisami na kurs.</p></div>
+    <a class="adm-button" href="<%= modulePrefix %>/kursy">← Lista kursów</a>
+  </header>
+
+  <section class="adm-panel adm-form-panel">
+    <h2>Dodaj uczestnika</h2>
+    <form method="POST" action="<%= modulePrefix %>/kursy/<%= course.id %>/uczestnicy" class="adm-inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="email" name="email" placeholder="Email uczestnika" required />
+      <button class="adm-button adm-button-primary" type="submit">Dodaj</button>
+    </form>
+  </section>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title"><h2>Zapisani uczestnicy</h2><span><%= enrollments.length %></span></div>
+    <% if (!enrollments.length) { %>
+      <p class="adm-empty-copy">Brak uczestników. Dodaj pierwszego powyżej.</p>
+    <% } else { %>
+      <div class="adm-table-wrap"><table>
+        <thead><tr><th>Uczestnik</th><th>Email</th><th>Status</th><th>Data zapisu</th></tr></thead>
+        <tbody>
+          <% enrollments.forEach(function (person) { %>
+            <tr>
+              <td><%= [person.name, person.surname].filter(Boolean).join(' ') || '—' %></td>
+              <td><%= person.email %></td>
+              <td><span class="adm-status <%= person.status === 'active' || person.status === 'paid' ? 'is-ok' : '' %>"><%= person.status === 'active' ? 'Aktywny' : (person.status === 'paid' ? 'Opłacone' : (person.status || '—')) %></span></td>
+              <td><%= h.formatDate(person.created_at) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+</section>

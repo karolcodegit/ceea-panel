@@ -1,0 +1,33 @@
+<% const profile = locals.profile || {}; %>
+<section class="adm-module" aria-label="Profil">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Konto administratora</p><h1>Profil</h1><p>Twoje dane i zdjęcie w panelu.</p></div>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <section class="adm-panel adm-form-panel">
+    <div class="adm-panel-title"><h2>Twoje dane</h2><span><%= profile.email || '' %></span></div>
+
+    <div class="adm-profile-head">
+      <% if (profile.avatar_url) { %><img class="adm-profile-avatar" src="<%= profile.avatar_url %>" alt="" /><% } else { %><span class="adm-avatar adm-profile-avatar"><%= h.initials(profile.name || profile.email).toUpperCase() %></span><% } %>
+      <div>
+        <strong><%= profile.name || profile.email %></strong>
+        <p class="adm-muted"><%= profile.position || 'Administrator' %></p>
+        <p class="adm-muted">Ostatnie logowanie: <%= profile.last_login ? h.formatDateTime(profile.last_login) : '—' %></p>
+      </div>
+    </div>
+
+    <form method="POST" action="<%= modulePrefix %>/profil" class="adm-detail-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <label>Imię i nazwisko<input type="text" name="name" value="<%= profile.name || '' %>" /></label>
+      <label>Telefon<input type="text" name="phone" value="<%= profile.phone || '' %>" /></label>
+      <label>Stanowisko<input type="text" name="position" value="<%= profile.position || '' %>" /></label>
+      <%- include('../../../shared/components/image-field', { name: 'avatar_url', id: 'avatarUrl', label: 'Zdjęcie', value: profile.avatar_url || '', folder: 'ceea/admin-avatars', fit: 'cover', emptyLabel: 'Brak zdjęcia', removeLabel: 'Usuń zdjęcie' }) %>
+      <label class="is-wide">Opis<textarea name="bio" rows="4"><%= profile.bio || '' %></textarea></label>
+      <button type="submit" class="adm-button adm-button-primary">Zapisz zmiany</button>
+    </form>
+  </section>
+</section>
+

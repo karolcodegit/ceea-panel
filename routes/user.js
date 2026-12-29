@@ -9,10 +9,12 @@ const { resolveIcon } = require("../config/user-icons");
 
 
 const rateLimit = require("express-rate-limit");
-const { sendPasswordEmail, sendPasswordResetEmail } = require("../services/mailer");
-const { generatePassword, hashPassword, verifyPassword } = require("../services/passwords");
+const { sendPasswordResetEmail } = require("../services/mailer");
+const { hashPassword, verifyPassword } = require("../services/passwords");
 const { siteCors } = require("../middleware/siteCors");
 const { absoluteUrl } = require("../utils/absoluteUrl");
+const { sanitizeHttpUrl } = require("../utils/safeUrl");
+const { asyncHandler } = require("../utils/asyncHandler");
 const {
   isUnpaidCourseStatus,
   isUnpaidBookStatus,
@@ -20,6 +22,14 @@ const {
   cancelOwnUnpaidBook,
 } = require("../services/userCancel");
 const crypto = require("crypto");
+
+function normalizeEmail(raw) {
+  return typeof raw === "string" ? raw.toLowerCase().trim() : "";
+}
+
+function escapeIlikeLiteral(value) {
+  return String(value || "").replace(/[\\%_]/g, "\\$&");
+}
 
 // ── Reset hasła jednorazowym linkiem (audyt #7) ──
 // W bazie trzymamy wyłącznie hash SHA-256 tokenu; link ważny 1 h.
@@ -70,13 +80,15 @@ async function issuePasswordReset(user) {
 }
 
 async function findUserByResetToken(email, token) {
-  if (!email || !token) return null;
+  const cleanEmail = normalizeEmail(email);
+  if (!cleanEmail || typeof token !== "string" || !token) return null;
   const { data: user, error } = await supabase
     .from("users")
     .select("id, email, name, reset_token_hash, reset_token_expires")
-    .ilike("email", String(email).toLowerCase().trim())
+    .ilike("email", escapeIlikeLiteral(cleanEmail))
     .maybeSingle();
   if (error || !user?.reset_token_hash || !user.reset_token_expires) return null;
+  if (normalizeEmail(user.email) !== cleanEmail) return null;
   if (new Date(user.reset_token_expires).getTime() <= Date.now()) return null;
   const given = Buffer.from(hashResetToken(token), "utf8");
   const stored = Buffer.from(user.reset_token_hash, "utf8");
@@ -291,8 +303,7 @@ const INPOST_FINAL = ["delivered", "canceled", "returned_to_sender"];
 // Timeline zamówienia: done / current / todo
 function orderSteps(o) {
   const paid = o.status === "paid" || o.status === "shipped";
-  // Wysłane = dopiero po akcji „Wysłane" w panelu admina (status/shipped_at).
-  // Sam tracking_number pojawia się już przy utworzeniu przesyłki — za wcześnie.
+  // Status „shipped" panel ustawia sam po utworzeniu przesyłki.
   const shipped = o.status === "shipped" || !!o.shipped_at;
   const delivered = o.inpost_status === "delivered";
   const lastLabel = o.delivery_method === "paczkomat" ? "Do odbioru" : "Doręczenie";
@@ -324,7 +335,7 @@ function mapBookOrder(o) {
     trackingUrl: o.tracking_number
       ? `https://inpost.pl/sledzenie-przesylek?number=${encodeURIComponent(o.tracking_number)}`
       : null,
-    resumeUrl: o.resume_url || null,        // link dokończenia płatności (tpay)
+    resumeUrl: sanitizeHttpUrl(o.resume_url), // link dokończenia płatności (tpay)
     wantInvoice: !!o.want_invoice,          // faktura VAT z checkoutu
     _steps: orderSteps(o),
   };
@@ -378,16 +389,18 @@ async function refreshInPostStatus(o) {
 }
 
 async function fetchBookOrders(email) {
+  const cleanEmail = normalizeEmail(email);
+  if (!cleanEmail) return [];
   const { data, error } = await supabase
     .from("book_orders")
     .select("*")
-    .ilike("email", String(email || "").trim())
+    .ilike("email", escapeIlikeLiteral(cleanEmail))
     .order("created_at", { ascending: false });
   if (error) {
     console.error("user/ksiazki:", error.message);
     return [];
   }
-  const orders = data || [];
+  const orders = (data || []).filter((o) => normalizeEmail(o.email) === cleanEmail);
   for (const o of orders) await refreshInPostStatus(o); // sekwencyjnie — zwykle 0–2 zamówienia
   const products = await fetchProductsMap();
   return orders.map((o) => {
@@ -398,7 +411,7 @@ async function fetchBookOrders(email) {
         products.byName.get(_normTitle(it && (it.title || it.name)));
       return {
         ...it,
-        image: it.image || (p && p.image_url) || null,
+        image: sanitizeHttpUrl(it.image || (p && p.image_url)),
         author: it.author || (p && p.author) || null,
       };
     });
@@ -480,7 +493,7 @@ router.use(async (req, res, next) => {
 });
 
 // ===== LOGOWANIE =====
-router.get("/", userOnly, async (req, res) => {
+router.get("/", userOnly, asyncHandler(async (req, res) => {
   if (req.session.user) return res.redirect("/kursy");
   const course = await fetchActiveCourse();
   res.render("login", {
@@ -494,7 +507,7 @@ router.get("/", userOnly, async (req, res) => {
           ? `${MAIN_SITE_URL}/kursy`
           : null,
   });
-});
+}));
 
 const emailLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -511,69 +524,82 @@ const passwordLimiter = rateLimit({
 });
 
 router.post("/login/sprawdz", userOnly, emailLimiter, async (req, res) => {
-  const email = (req.body.email || "").toLowerCase().trim();
+  const email = normalizeEmail(req.body.email);
   const reset = req.body.reset === true;
 
-  // Nieznany / bez konta: ten sam ekran hasła co przy istniejącym haśle.
-  // Pusty hash przy zapisie/płatności: setup (status sent) + link mailem.
+  // SEC-12: nigdy nie ujawniaj istnienia konta (ani braku hasła) w kroku 1
+  // i nie wysyłaj maili resetujących bez jawnej akcji reset=true.
   const password = () => res.json({ status: "password" });
   const sent = () => res.json({ status: "sent" });
 
-  if (!email) return password();
+  if (!email) return reset ? sent() : password();
+  if (!reset) return password();
 
   try {
     const { data: user, error: userErr } = await supabase
       .from("users")
       .select("id, email, name, password_hash")
-      .ilike("email", email)
+      .ilike("email", escapeIlikeLiteral(email))
       .maybeSingle();
 
     if (userErr) console.error("sprawdz/users:", userErr);
-    if (!user) return reset ? sent() : password();
+    if (!user || normalizeEmail(user.email) !== email) return sent();
 
     const canSet = await participantCanSetPassword(user.id);
-    if (!canSet) return reset ? sent() : password();
+    if (!canSet) return sent();
 
-    const needsSetup = !user.password_hash;
-    if (!needsSetup && !reset) return password();
-
-    // Pierwsze hasło albo reset — jednorazowy LINK (audyt #7).
     await issuePasswordReset(user);
     return sent();
   } catch (err) {
     console.error("sprawdz:", err);
-    return reset ? sent() : password();
+    return sent();
   }
 });
 
 router.post("/login", userOnly, passwordLimiter, async (req, res) => {
-  const email = (req.body.email || "").toLowerCase().trim();
-  const password = String(req.body.password || "");
+  const email = normalizeEmail(req.body.email);
+  const password = typeof req.body.password === "string" ? req.body.password : "";
 
   const fail = () =>
     res.status(401).json({ ok: false, error: "Nieprawidłowy email lub hasło." });
+
+  if (!email || !password) return fail();
 
   try {
     const { data: user, error } = await supabase
       .from("users")
       .select("id, email, name, surname, phone, password_hash")
-      .ilike("email", email)
+      .ilike("email", escapeIlikeLiteral(email))
       .maybeSingle();
 
     if (error) console.error("login/users:", error);
-    if (!user?.password_hash) return fail();
+    if (!user?.password_hash || normalizeEmail(user.email) !== email) return fail();
 
     const ok = await verifyPassword(password, user.password_hash);
     if (!ok) return fail();
 
-    req.session.user = {
+    const sessionUser = {
       id: user.id,
       email: user.email,
       name: user.name,
       surname: user.surname,
       phone: user.phone,
     };
-    res.json({ ok: true, redirect: "/kursy" });
+
+    return req.session.regenerate((regenErr) => {
+      if (regenErr) {
+        console.error("login/regenerate:", regenErr);
+        return res.status(500).json({ ok: false, error: "Błąd serwera. Spróbuj ponownie." });
+      }
+      req.session.user = sessionUser;
+      req.session.save((saveErr) => {
+        if (saveErr) {
+          console.error("login/save:", saveErr);
+          return res.status(500).json({ ok: false, error: "Błąd serwera. Spróbuj ponownie." });
+        }
+        return res.json({ ok: true, redirect: "/kursy" });
+      });
+    });
   } catch (err) {
     console.error("login:", err);
     res.status(500).json({ ok: false, error: "Błąd serwera. Spróbuj ponownie." });
@@ -585,7 +611,7 @@ router.get("/kursy", userOnly, requireAuth, async (req, res) => {
   try {
     const { data: user } = await supabase
       .from("users").select("id, name, email")
-      .eq("email", req.session.user.email).maybeSingle();
+      .eq("id", req.session.user.id).maybeSingle();
 
       const { data: enrollments } = user
       ? await supabase
@@ -624,7 +650,10 @@ router.get("/kursy", userOnly, requireAuth, async (req, res) => {
       .map((c) => ({
         ...c,
         year: getYearFromDate(c.date),
-        materials: (materials || []).filter((m) => m.course_id === c.id),
+        materials: (materials || [])
+          .filter((m) => m.course_id === c.id)
+          .map((m) => ({ ...m, url: sanitizeHttpUrl(m.url) }))
+          .filter((m) => m.url),
       }));
 
     const unpaid = (unpaidPayments || [])
@@ -714,12 +743,9 @@ router.get("/profil", userOnly, requireAuth, (req, res) => {
 router.post("/profil/reset-hasla", userOnly, requireAuth, passwordLimiter, async (req, res) => {
   try {
     const { data: user } = await supabase
-      .from("users").select("id, email").eq("id", req.session.user.id).maybeSingle();
+      .from("users").select("id, email, name").eq("id", req.session.user.id).maybeSingle();
     if (user) {
-      const password = generatePassword();
-      const hash = await hashPassword(password);
-      await supabase.from("users").update({ password_hash: hash }).eq("id", user.id);
-      await sendPasswordEmail(user.email, password);
+      await issuePasswordReset(user);
     }
   } catch (err) {
     console.error("reset hasła:", err);
@@ -728,37 +754,47 @@ router.post("/profil/reset-hasla", userOnly, requireAuth, passwordLimiter, async
 });
 
 // ===== USTAWIENIA =====
-router.get("/ustawienia", userOnly, requireAuth, async (req, res) => {
+router.get("/ustawienia", userOnly, requireAuth, asyncHandler(async (req, res) => {
   const { data: prefs } = await supabase
     .from("users").select("notify_materials").eq("id", req.session.user.id).maybeSingle();
   res.render("user-ustawienia", {
     title: "Ustawienia — CEEA",
     user: { ...req.session.user, ...prefs },
   });
-});
+}));
 
-router.post("/ustawienia/powiadomienia", userOnly, requireAuth, async (req, res) => {
-  await supabase
+router.post("/ustawienia/powiadomienia", userOnly, requireAuth, asyncHandler(async (req, res) => {
+  const { error } = await supabase
     .from("users")
     .update({ notify_materials: req.body.notify === "1" })
     .eq("id", req.session.user.id);
+  if (error) throw error;
   res.redirect("/ustawienia");
-});
+}));
 
 // Eksport danych (RODO)
-router.get("/ustawienia/eksport", userOnly, requireAuth, async (req, res) => {
-  const [{ data: user }, { data: enrollments }, { data: payments }] = await Promise.all([
+router.get("/ustawienia/eksport", userOnly, requireAuth, asyncHandler(async (req, res) => {
+  const userEmail = normalizeEmail(req.session.user.email);
+  const [{ data: user }, { data: enrollments }, { data: payments }, { data: rawBookOrders }] = await Promise.all([
     supabase.from("users").select("email, name, surname, phone, created_at").eq("id", req.session.user.id).maybeSingle(),
     supabase.from("enrollments").select("course_id, status, created_at").eq("user_id", req.session.user.id),
     supabase.from("payments").select("order_number, course_id, amount, currency, status, paid_at").eq("user_id", req.session.user.id),
+    userEmail
+      ? supabase
+          .from("book_orders")
+          .select("order_number, email, name, surname, phone, street, postcode, city, delivery_method, parcel_locker_code, items, amount, status, want_invoice, invoice_name, invoice_nip, tracking_number, inpost_status, created_at, shipped_at")
+          .ilike("email", escapeIlikeLiteral(userEmail))
+          .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
   ]);
+  const book_orders = (rawBookOrders || []).filter((o) => normalizeEmail(o.email) === userEmail);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="moje-dane-ceea.json"');
-  res.send(JSON.stringify({ user, enrollments, payments }, null, 2));
-});
+  res.send(JSON.stringify({ user, enrollments, payments, book_orders }, null, 2));
+}));
 
 // ===== USTAWIANIE HASŁA Z LINKU (audyt #7) =====
-router.get("/reset-hasla", userOnly, async (req, res) => {
+router.get("/reset-hasla", userOnly, asyncHandler(async (req, res) => {
   const { token, email } = req.query;
   const user = await findUserByResetToken(email, token);
   res.render("reset-hasla", {
@@ -769,9 +805,9 @@ router.get("/reset-hasla", userOnly, async (req, res) => {
     email: user ? String(email) : "",
     error: null,
   });
-});
+}));
 
-router.post("/reset-hasla", userOnly, passwordLimiter, async (req, res) => {
+router.post("/reset-hasla", userOnly, passwordLimiter, asyncHandler(async (req, res) => {
   const { token, email } = req.body;
   const password = String(req.body.password || "");
 
@@ -832,7 +868,7 @@ router.post("/reset-hasla", userOnly, passwordLimiter, async (req, res) => {
     email: "",
     error: null,
   });
-});
+}));
 
 // ===== WYLOGOWANIE =====
 // GET nie zmienia stanu (audyt #10). Właściwe wylogowanie tylko przez POST.
@@ -934,4 +970,5 @@ router.post("/api/track", siteCors, trackLimiter, express.text({ type: "*/*", li
   res.status(204).end();
 });
 
+router._helpers = { normalizeEmail, escapeIlikeLiteral };
 module.exports = router;

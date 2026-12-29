@@ -77,7 +77,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 //    który nie może ustawić nagłówków; endpoint nie zmienia danych użytkownika
 //    i nie jest powiązany z sesją admina.
 //  - /api/internal/book-orders/ensure-shipment — Cloud Run / silent Tpay
-//    (auth: x-admin-key = CEEA_ADMIN_KEY, bez sesji przeglądarki).
+//    (auth: x-internal-secret = BOOK_ORDER_INTERNAL_SECRET, timingSafeEqual, rate-limited).
 //  - /ceea-poznan-admin/agent/* — publiczny czat AI z ceea.org.pl (widget)
 //    i webhook mailowy (auth: x-agent-secret / same-origin CORS, bez sesji
 //    admina; endpointy nie wykorzystują ciasteczek sesyjnych).
@@ -86,6 +86,7 @@ const EXEMPT_PATHS = new Set([
   "/api/internal/book-orders/ensure-shipment",
   "/ceea-poznan-admin/agent/chat",
   "/ceea-poznan-admin/agent/escalate",
+  "/ceea-poznan-admin/agent/transfer-file",
   "/ceea-poznan-admin/agent/mail-inbound",
 ]);
 

@@ -1,3 +1,6 @@
+const { toCsv } = require("../utils/csv");
+const { sanitizeHttpUrl } = require("../utils/safeUrl");
+
 async function listSponsors(supabase, { q = "", status = "all" } = {}) {
   let query = supabase.from("sponsors").select("*").order("sort_order", { ascending: true }).order("created_at", { ascending: true });
   if (status === "active") query = query.eq("is_active", true);
@@ -9,10 +12,20 @@ async function listSponsors(supabase, { q = "", status = "all" } = {}) {
 }
 
 async function saveSponsor(supabase, body) {
+  const rawLogoUrl = (body.logo_url || "").trim();
+  const rawWebsiteUrl = (body.website_url || "").trim();
+  const safeLogoUrl = rawLogoUrl ? sanitizeHttpUrl(rawLogoUrl) : null;
+  const safeWebsiteUrl = rawWebsiteUrl ? sanitizeHttpUrl(rawWebsiteUrl) : null;
+  if (rawLogoUrl && !safeLogoUrl) {
+    throw new Error("Nieprawidłowy URL logo (dozwolone wyłącznie http/https).");
+  }
+  if (rawWebsiteUrl && !safeWebsiteUrl) {
+    throw new Error("Nieprawidłowy URL strony www (dozwolone wyłącznie http/https).");
+  }
   const record = {
     name: (body.name || "").trim(),
-    logo_url: (body.logo_url || "").trim() || null,
-    website_url: (body.website_url || "").trim() || null,
+    logo_url: safeLogoUrl,
+    website_url: safeWebsiteUrl,
     sort_order: parseInt(body.sort_order, 10) || 0,
     is_active: body.is_active === "1",
   };
@@ -40,16 +53,6 @@ function toExportRows(sponsors) {
     "Strona www": sponsor.website_url || "",
     "Widoczny": sponsor.is_active ? "Tak" : "Nie",
   }));
-}
-
-function toCsv(rows) {
-  if (!rows.length) return "\uFEFF";
-  const headers = Object.keys(rows[0]);
-  const escapeCell = (value) => {
-    const text = String(value ?? "");
-    return /["\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  return "\uFEFF" + [headers.join(";"), ...rows.map((row) => headers.map((key) => escapeCell(row[key])).join(";"))].join("\n");
 }
 
 module.exports = { listSponsors, saveSponsor, deleteSponsor, toExportRows, toCsv };

@@ -1,15 +1,17 @@
 const ADMIN_PREFIX = "/ceea-poznan-admin";
 
 const adminSessions = require("../services/adminSessions");
+const adminsService = require("../services/admins");
 
 // Flaga: czy żądanie dotyczy panelu admina.
-// Dodatkowo: X-Robots-Tag na UI admina (V1 + V2), żeby crawlerzy
+// Dodatkowo: X-Robots-Tag na UI i zasobach admina, żeby crawlerzy
 // nie trzymali tych URL jako „crawled – currently not indexed”.
 const setAdminPathFlag = (req, res, next) => {
   req.isAdminPath = req.originalUrl.startsWith(ADMIN_PREFIX);
   const p = req.path || "";
-  const isAdminV2 = p === "/v2" || p.startsWith("/v2/");
-  if (req.isAdminPath || isAdminV2) {
+  const isAdminAsset = p === "/admin-assets" || p.startsWith("/admin-assets/");
+  const isLegacyRedirect = p === "/v2" || p.startsWith("/v2/");
+  if (req.isAdminPath || isAdminAsset || isLegacyRedirect) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
   }
   next();
@@ -50,6 +52,7 @@ const requireAdmin = async (req, res, next) => {
   const session = await adminSessions.getSession(token);
 
   if (session) {
+    await adminsService.refreshAdminsIfStale(req.app);
     const admin = getActiveAdmin(req.app, session.email);
     if (admin) {
       res.locals.adminUser = admin;
@@ -97,7 +100,9 @@ async function currentSession(req, app) {
   const token = req.cookies?.adminToken;
   const s = token && (await adminSessions.getSession(token));
   if (!s) return null;
-  const admin = getActiveAdmin(app || req.app, s.email);
+  const targetApp = app || req.app;
+  await adminsService.refreshAdminsIfStale(targetApp);
+  const admin = getActiveAdmin(targetApp, s.email);
   if (!admin) return null;
   return { token, ...s, admin };
 }

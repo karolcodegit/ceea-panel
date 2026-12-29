@@ -1,0 +1,73 @@
+<%
+  const ver = locals.panelVersion || "";
+  const env = locals.panelEnv || "DEV";
+  const mail = locals.supportEmail || "";
+  const bugSubject = encodeURIComponent("[Panel CEEA] Zgłoszenie błędu");
+  const bugBody = encodeURIComponent(
+    "Wersja panelu: " + (ver || "?") + "\n" +
+    "Środowisko: " + env + "\n" +
+    "Adres strony: \n\n" +
+    "Opis problemu:\n\n" +
+    "Co robiłem przed błędem:\n"
+  );
+%>
+<section class="adm-module" aria-label="Pomoc i kontakt">
+  <header class="adm-module-header">
+    <div>
+      <p class="adm-kicker">Wsparcie techniczne · kontakt</p>
+      <h1>Pomoc i kontakt</h1>
+      <p>Masz pytanie albo coś nie działa? Najpierw zajrzyj do FAQ — jeśli nie znajdziesz odpowiedzi, napisz bezpośrednio.</p>
+    </div>
+    <% if (mail) { %>
+      <div class="adm-export-actions">
+        <a class="adm-button adm-button-primary" href="mailto:<%= mail %>?subject=<%= bugSubject %>&body=<%= bugBody %>">Zgłoś błąd</a>
+      </div>
+    <% } %>
+  </header>
+
+  <section class="adm-panel adm-table-panel">
+    <div class="adm-panel-title">
+      <h2>Kontakt do twórcy panelu</h2>
+      <span><%= support.length %> <%= h.plural(support.length, "osoba", "osoby", "osób") %></span>
+    </div>
+
+    <% if (support && support.length) { %>
+      <div class="adm-notification-list">
+        <% support.forEach(function (person) { %>
+          <article class="adm-notification">
+            <div class="adm-notification-target" style="flex:1;min-width:0">
+              <strong><%= person.name || person.email %></strong>
+              <% if (person.position) { %><p><%= person.position %></p><% } %>
+              <% if (person.bio) { %><p><%= person.bio %></p><% } %>
+            </div>
+            <div class="adm-sponsor-actions">
+              <a class="adm-button adm-button-primary" href="mailto:<%= person.email %>"><%= person.email %></a>
+              <% if (person.phone) { %>
+                <a class="adm-button" href="tel:<%= String(person.phone).replace(/\s+/g, '') %>"><%= person.phone %></a>
+              <% } %>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <p class="adm-empty-copy">
+        Brak skonfigurowanego kontaktu.<% if (mail) { %> Napisz na <a href="mailto:<%= mail %>"><%= mail %></a>.<% } %>
+      </p>
+    <% } %>
+  </section>
+
+  <section class="adm-panel adm-form-panel">
+    <div class="adm-panel-title"><h2>Skróty i informacje o systemie</h2></div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">
+      <a class="adm-button" href="<%= modulePrefix %>/pomoc">FAQ panelu</a>
+      <a class="adm-button" href="/pomoc" target="_blank" rel="noopener noreferrer">Publiczna strona pomocy</a>
+      <a class="adm-button" href="<%= modulePrefix %>/ustawienia">Ustawienia panelu</a>
+    </div>
+    <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:0;font-size:13px">
+      <div><dt style="color:var(--muted)">Wersja panelu</dt><dd style="margin:4px 0 0;font-weight:600"><%= ver ? "v" + ver : "—" %></dd></div>
+      <div><dt style="color:var(--muted)">Środowisko</dt><dd style="margin:4px 0 0;font-weight:600"><%= env %></dd></div>
+      <div><dt style="color:var(--muted)">Data</dt><dd style="margin:4px 0 0;font-weight:600"><%= new Date().toLocaleDateString("pl-PL") %></dd></div>
+      <div><dt style="color:var(--muted)">Panel</dt><dd style="margin:4px 0 0;font-weight:600"><%= locals.adminPrefix %></dd></div>
+    </dl>
+  </section>
+</section>

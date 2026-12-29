@@ -11,32 +11,32 @@ const AUTH_PATH = require.resolve("../../middleware/auth");
 const MAILER_PATH = require.resolve("../mailer");
 const PAYMENTS_PDF_SERVICE_PATH = require.resolve("../payments");
 const AGENT_ROUTE_PATH = require.resolve("../../routes/agent");
-const V2_PAYMENTS_MODULE_PATH = require.resolve("../../admin-v2/server/modules/payments");
-const V2_PAYMENTS_SERVICE_PATH = require.resolve("../../admin-v2/server/services/payments");
-const V2_SETTINGS_MODULE_PATH = require.resolve("../../admin-v2/server/modules/settings");
-const V2_COURSES_MODULE_PATH = require.resolve("../../admin-v2/server/modules/courses");
-const V2_MEDIA_MODULE_PATH = require.resolve("../../admin-v2/server/modules/media");
+const ADMIN_PAYMENTS_MODULE_PATH = require.resolve("../../admin/server/modules/payments");
+const ADMIN_PAYMENTS_SERVICE_PATH = require.resolve("../../admin/server/services/payments");
+const ADMIN_SETTINGS_MODULE_PATH = require.resolve("../../admin/server/modules/settings");
+const ADMIN_COURSES_MODULE_PATH = require.resolve("../../admin/server/modules/courses");
+const ADMIN_MEDIA_MODULE_PATH = require.resolve("../../admin/server/modules/media");
+const ADMIN_ROOT_ROUTER_PATH = require.resolve("../../admin/server/root-router");
+const ADMIN_ROUTER_PATH = require.resolve("../../admin/server/router");
 const SETTINGS_SERVICE_PATH = require.resolve("../settings");
 const COURSES_SERVICE_PATH = require.resolve("../courses");
-const LEGACY_ADMIN_ROUTE_PATH = require.resolve("../../routes/admin");
-const LEGACY_PLATNOSCI_ROUTE_PATH = require.resolve("../../routes/platnosci");
-const LEGACY_FIRMA_ROUTE_PATH = require.resolve("../../routes/firma");
-const LEGACY_KURSY_ROUTE_PATH = require.resolve("../../routes/kursy");
-const LEGACY_MEDIA_ROUTE_PATH = require.resolve("../../routes/media");
+const BOOK_ORDER_OPS_PATH = require.resolve("../bookOrderOps");
+const PAYMENT_NOTIF_PATH = require.resolve("../paymentNotifications");
+const ADMIN_ROUTE_PATH = require.resolve("../../routes/admin");
 
 const MODULES_TO_RESET = [
-  V2_PAYMENTS_MODULE_PATH,
-  V2_PAYMENTS_SERVICE_PATH,
-  V2_SETTINGS_MODULE_PATH,
-  V2_COURSES_MODULE_PATH,
-  V2_MEDIA_MODULE_PATH,
+  ADMIN_PAYMENTS_MODULE_PATH,
+  ADMIN_PAYMENTS_SERVICE_PATH,
+  ADMIN_SETTINGS_MODULE_PATH,
+  ADMIN_COURSES_MODULE_PATH,
+  ADMIN_MEDIA_MODULE_PATH,
+  ADMIN_ROOT_ROUTER_PATH,
+  ADMIN_ROUTER_PATH,
   SETTINGS_SERVICE_PATH,
   COURSES_SERVICE_PATH,
-  LEGACY_ADMIN_ROUTE_PATH,
-  LEGACY_PLATNOSCI_ROUTE_PATH,
-  LEGACY_FIRMA_ROUTE_PATH,
-  LEGACY_KURSY_ROUTE_PATH,
-  LEGACY_MEDIA_ROUTE_PATH,
+  BOOK_ORDER_OPS_PATH,
+  PAYMENT_NOTIF_PATH,
+  ADMIN_ROUTE_PATH,
   AGENT_ROUTE_PATH,
   PAYMENTS_PDF_SERVICE_PATH,
   MAILER_PATH,
@@ -229,6 +229,13 @@ function createHarness() {
     exports: express.Router(),
   };
 
+  require.cache[PAYMENT_NOTIF_PATH] = {
+    id: PAYMENT_NOTIF_PATH,
+    filename: PAYMENT_NOTIF_PATH,
+    loaded: true,
+    exports: { syncPaymentNotifications: async () => {} },
+  };
+
   const auth = require(AUTH_PATH);
   return { auth, mockSupabase };
 }
@@ -315,22 +322,22 @@ const SEC05_ROUTES = [
   },
 ];
 
-test("admin-v2: zwykły admin jest blokowany, a super admin ma dostęp do wszystkich tras SEC-05", async () => {
+test("admin modules: zwykły admin jest blokowany, a super admin ma dostęp do wszystkich tras SEC-05", async () => {
   let mockSupabase;
   const srv = await createAdminApp((app, auth) => {
     mockSupabase = require(SUPABASE_PATH);
-    const v2 = express.Router();
-    v2.use(auth.requireAdmin);
-    v2.use((_req, res, next) => {
-      res.locals.v2ModulePrefix = auth.ADMIN_PREFIX;
+    const adminMod = express.Router();
+    adminMod.use(auth.requireAdmin);
+    adminMod.use((_req, res, next) => {
+      res.locals.adminModulePrefix = auth.ADMIN_PREFIX;
       next();
     });
     const renderStage = (_req, res, opts) => res.status(200).json({ rendered: opts.pageTitle });
-    require(V2_PAYMENTS_MODULE_PATH)(v2, { renderStage });
-    require(V2_SETTINGS_MODULE_PATH)(v2, { renderStage });
-    require(V2_COURSES_MODULE_PATH)(v2, { renderStage });
-    require(V2_MEDIA_MODULE_PATH)(v2, { renderStage });
-    app.use(auth.ADMIN_PREFIX, v2);
+    require(ADMIN_PAYMENTS_MODULE_PATH)(adminMod, { renderStage });
+    require(ADMIN_SETTINGS_MODULE_PATH)(adminMod, { renderStage });
+    require(ADMIN_COURSES_MODULE_PATH)(adminMod, { renderStage });
+    require(ADMIN_MEDIA_MODULE_PATH)(adminMod, { renderStage });
+    app.use(auth.ADMIN_PREFIX, adminMod);
   });
 
   try {
@@ -350,14 +357,14 @@ test("admin-v2: zwykły admin jest blokowany, a super admin ma dostęp do wszyst
       });
 
       if (tc.isApi) {
-        assert.equal(regularRes.status, 403, `[v2] ${tc.name} powinien zwrócić 403 dla zwykłego admina`);
+        assert.equal(regularRes.status, 403, `[admin] ${tc.name} powinien zwrócić 403 dla zwykłego admina`);
         const json = await regularRes.json();
         assert.match(json.error, /super admina/i);
       } else {
-        assert.equal(regularRes.status, 302, `[v2] ${tc.name} powinien przekierować zwykłego admina`);
+        assert.equal(regularRes.status, 302, `[admin] ${tc.name} powinien przekierować zwykłego admina`);
         assert.match(regularRes.headers.get("location") || "", /\/ceea-poznan-admin\/\?error=/);
       }
-      assert.equal(mockSupabase.calls.length, 0, `[v2] ${tc.name} nie może wykonać zapytań DB dla zwykłego admina`);
+      assert.equal(mockSupabase.calls.length, 0, `[admin] ${tc.name} nie może wykonać zapytań DB dla zwykłego admina`);
 
       // 2) Zwykły admin — żądanie JSON (Accept: application/json) -> 403
       const regularJsonRes = await fetch(`${srv.baseUrl}${tc.path}`, {
@@ -370,8 +377,8 @@ test("admin-v2: zwykły admin jest blokowany, a super admin ma dostęp do wszyst
         },
         ...(tc.method === "POST" ? { body: tc.body } : {}),
       });
-      assert.equal(regularJsonRes.status, 403, `[v2] ${tc.name} z Accept: application/json powinien zwrócić 403`);
-      assert.equal(mockSupabase.calls.length, 0, `[v2] ${tc.name} (JSON) nie może dotknąć DB dla zwykłego admina`);
+      assert.equal(regularJsonRes.status, 403, `[admin] ${tc.name} z Accept: application/json powinien zwrócić 403`);
+      assert.equal(mockSupabase.calls.length, 0, `[admin] ${tc.name} (JSON) nie może dotknąć DB dla zwykłego admina`);
 
       // 3) Super admin — dostęp dozwolony
       const superRes = await fetch(`${srv.baseUrl}${tc.path}`, {
@@ -384,7 +391,7 @@ test("admin-v2: zwykły admin jest blokowany, a super admin ma dostęp do wszyst
         },
         ...(tc.method === "POST" ? { body: tc.body } : {}),
       });
-      assert.equal(superRes.status, tc.expectedSuperStatus, `[v2] ${tc.name} powinien działać dla super admina`);
+      assert.equal(superRes.status, tc.expectedSuperStatus, `[admin] ${tc.name} powinien działać dla super admina`);
       if (tc.expectedSuperLocation) {
         assert.match(superRes.headers.get("location") || "", tc.expectedSuperLocation);
       }
@@ -403,7 +410,7 @@ test("admin-v2: zwykły admin jest blokowany, a super admin ma dostęp do wszyst
       for (const expectedTable of tc.expectedDbTables) {
         assert.ok(
           mockSupabase.calls.some((c) => c.table === expectedTable),
-          `[v2] ${tc.name} powinien użyć tabeli ${expectedTable} dla super admina`
+          `[admin] ${tc.name} powinien użyć tabeli ${expectedTable} dla super admina`
         );
       }
     }
@@ -412,11 +419,11 @@ test("admin-v2: zwykły admin jest blokowany, a super admin ma dostęp do wszyst
   }
 });
 
-test("legacy routes/*: brak obejścia superOnly na równoległych trasach legacy SEC-05", async () => {
+test("routes/admin.js: pełny router admina egzekwuje superOnly na wszystkich trasach SEC-05", async () => {
   let mockSupabase;
   const srv = await createAdminApp((app, auth) => {
     mockSupabase = require(SUPABASE_PATH);
-    app.use(auth.ADMIN_PREFIX, require(LEGACY_ADMIN_ROUTE_PATH));
+    app.use(auth.ADMIN_PREFIX, require(ADMIN_ROUTE_PATH));
   });
 
   try {
@@ -436,14 +443,16 @@ test("legacy routes/*: brak obejścia superOnly na równoległych trasach legacy
       });
 
       if (tc.isApi) {
-        assert.equal(regularRes.status, 403, `[legacy] ${tc.name} powinien zwrócić 403 dla zwykłego admina`);
+        assert.equal(regularRes.status, 403, `[routes/admin] ${tc.name} powinien zwrócić 403 dla zwykłego admina`);
       } else {
-        assert.equal(regularRes.status, 302, `[legacy] ${tc.name} powinien przekierować zwykłego admina`);
+        assert.equal(regularRes.status, 302, `[routes/admin] ${tc.name} powinien przekierować zwykłego admina`);
         assert.match(regularRes.headers.get("location") || "", /\/ceea-poznan-admin\/\?error=/);
       }
-      assert.equal(mockSupabase.calls.length, 0, `[legacy] ${tc.name} nie może wykonać zapytań DB dla zwykłego admina`);
+      const nonNotifCalls = mockSupabase.calls.filter((c) => c.table !== "notifications");
+      assert.equal(nonNotifCalls.length, 0, `[routes/admin] ${tc.name} nie może wykonać zapytań DB dla zwykłego admina`);
 
       // 2) Zwykły admin — zablokowany (Accept: application/json -> 403)
+      mockSupabase.reset();
       const regularJsonRes = await fetch(`${srv.baseUrl}${tc.path}`, {
         method: tc.method,
         redirect: "manual",
@@ -454,10 +463,12 @@ test("legacy routes/*: brak obejścia superOnly na równoległych trasach legacy
         },
         ...(tc.method === "POST" ? { body: tc.body } : {}),
       });
-      assert.equal(regularJsonRes.status, 403, `[legacy] ${tc.name} (JSON) powinien zwrócić 403`);
-      assert.equal(mockSupabase.calls.length, 0, `[legacy] ${tc.name} (JSON) nie może dotknąć DB`);
+      assert.equal(regularJsonRes.status, 403, `[routes/admin] ${tc.name} (JSON) powinien zwrócić 403`);
+      const nonNotifJsonCalls = mockSupabase.calls.filter((c) => c.table !== "notifications");
+      assert.equal(nonNotifJsonCalls.length, 0, `[routes/admin] ${tc.name} (JSON) nie może dotknąć DB`);
 
       // 3) Super admin — dostęp dozwolony
+      mockSupabase.reset();
       const superRes = await fetch(`${srv.baseUrl}${tc.path}`, {
         method: tc.method,
         redirect: "manual",
@@ -468,14 +479,14 @@ test("legacy routes/*: brak obejścia superOnly na równoległych trasach legacy
         },
         ...(tc.method === "POST" ? { body: tc.body } : {}),
       });
-      assert.equal(superRes.status, tc.expectedSuperStatus, `[legacy] ${tc.name} powinien działać dla super admina`);
+      assert.equal(superRes.status, tc.expectedSuperStatus, `[routes/admin] ${tc.name} powinien działać dla super admina`);
       if (tc.expectedSuperLocation) {
         assert.match(superRes.headers.get("location") || "", tc.expectedSuperLocation);
       }
       for (const expectedTable of tc.expectedDbTables) {
         assert.ok(
           mockSupabase.calls.some((c) => c.table === expectedTable),
-          `[legacy] ${tc.name} powinien użyć tabeli ${expectedTable} dla super admina`
+          `[routes/admin] ${tc.name} powinien użyć tabeli ${expectedTable} dla super admina`
         );
       }
     }
@@ -484,10 +495,10 @@ test("legacy routes/*: brak obejścia superOnly na równoległych trasach legacy
   }
 });
 
-test("widoki admin-v2 ukrywają akcje SEC-05 przed zwykłym adminem i pokazują super adminowi", async () => {
-  const viewHelpers = require("../../admin-v2/server/view-helpers");
-  const courseViewPath = path.join(__dirname, "../../admin-v2/features/payments/views/course.ejs");
-  const settingsViewPath = path.join(__dirname, "../../admin-v2/features/settings/views/stage.ejs");
+test("widoki admin ukrywają akcje SEC-05 przed zwykłym adminem i pokazują super adminowi", async () => {
+  const viewHelpers = require("../../admin/server/view-helpers");
+  const courseViewPath = path.join(__dirname, "../../admin/features/payments/views/course.ejs");
+  const settingsViewPath = path.join(__dirname, "../../admin/features/settings/views/stage.ejs");
 
   const courseModel = {
     payment: {

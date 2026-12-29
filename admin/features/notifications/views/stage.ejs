@@ -1,0 +1,53 @@
+<section class="adm-module" aria-label="Powiadomienia">
+  <header class="adm-module-header">
+    <div><p class="adm-kicker">Centrum powiadomień</p><h1>Powiadomienia</h1><p>Ostatnie zdarzenia w panelu.</p></div>
+    <button type="button" class="adm-button" data-mark-all-read>Oznacz wszystkie jako przeczytane</button>
+  </header>
+
+  <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
+  <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
+
+  <section class="adm-panel adm-table-panel">
+    <% if (!notifications.length) { %><p class="adm-empty-copy">Brak powiadomień.</p><% } else { %>
+      <div class="adm-notification-list">
+        <% notifications.forEach(function (notification) { %>
+          <article class="adm-notification <%= notification.read_at ? '' : 'is-unread' %>">
+            <a class="adm-notification-target" href="<%= notification.href || h.notificationHref(notification, modulePrefix) %>">
+              <strong><%= notification.title %></strong>
+              <% if (notification.body) { %><p><%= notification.body %></p><% } %>
+              <time><%= h.formatDateTime(notification.created_at) %></time>
+            </a>
+            <div class="adm-sponsor-actions">
+              <a class="adm-button" href="<%= notification.href || h.notificationHref(notification, modulePrefix) %>">Otwórz</a>
+              <% if (!notification.read_at) { %><button type="button" class="adm-button" data-mark-read="<%= notification.id %>">Przeczytane</button><% } %>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</section>
+
+<script<% if (locals.cspNonce) { %> nonce="<%= locals.cspNonce %>"<% } %>>
+  async function markRead(id) {
+    const response = await fetch('<%= modulePrefix %>/api/notifications/' + encodeURIComponent(id) + '/read', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+    });
+    const data = await response.json();
+    if (data.ok) location.reload();
+  }
+  async function markAllRead() {
+    const response = await fetch('<%= modulePrefix %>/api/notifications/read', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+    });
+    const data = await response.json();
+    if (data.ok) location.reload();
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-mark-all-read]')) return markAllRead();
+    const btn = e.target.closest('[data-mark-read]');
+    if (btn) return markRead(btn.getAttribute('data-mark-read'));
+  });
+</script>
