@@ -86,23 +86,28 @@
           };
           const hasBool = function (v) { return v === true || v === false || v === 'true' || v === 'false'; };
           const asBool = function (v) { return v === true || v === 'true'; };
+          const consentLabel = function (v) {
+            if (v === true || v === 'true') return 'Tak';
+            if (v === false || v === 'false') return 'Nie';
+            return 'brak danych';
+          };
           let imageConsentVal = payload.imageConsent !== undefined ? payload.imageConsent : payload.ImageConsent;
           if (!hasBool(imageConsentVal)) {
             const refused = payload.imageConsentRefused !== undefined ? payload.imageConsentRefused
               : (payload.ImageConsentRefused !== undefined ? payload.ImageConsentRefused
               : (payload.wyrazamZgode !== undefined ? payload.wyrazamZgode : payload.WyrazamZgode));
-            imageConsentVal = hasBool(refused) ? !asBool(refused) : true;
+            imageConsentVal = hasBool(refused) ? !asBool(refused) : null;
           }
           let dataProcessingVal = payload.dataProcessingConsent !== undefined ? payload.dataProcessingConsent : payload.DataProcessingConsent;
-          if (!hasBool(dataProcessingVal)) dataProcessingVal = true;
+          if (!hasBool(dataProcessingVal)) dataProcessingVal = null;
           const entries = Object.entries(payload).filter(function (entry) {
             if (CONSENT_KEYS[entry[0]]) return false;
             return entry[1] !== null && entry[1] !== undefined && entry[1] !== '' && typeof entry[1] !== 'object';
           });
         %>
         <dl>
-          <div><dt>Zgoda na przetwarzanie danych</dt><dd><%= h.payloadFieldValue(dataProcessingVal) %></dd></div>
-          <div><dt>Zgoda na utrwalanie wizerunku</dt><dd><%= h.payloadFieldValue(imageConsentVal) %></dd></div>
+          <div><dt>Zgoda na przetwarzanie danych</dt><dd><%= consentLabel(dataProcessingVal) %></dd></div>
+          <div><dt>Zgoda na utrwalanie wizerunku</dt><dd><%= consentLabel(imageConsentVal) %></dd></div>
           <% entries.forEach(function (entry) { %><div><dt><%= h.payloadFieldLabel(entry[0]) %></dt><dd><%= h.payloadFieldValue(entry[1]) %></dd></div><% }) %>
         </dl>
         <% if (!entries.length) { %><% /* zgody zawsze widoczne powyżej */ %><% } %>

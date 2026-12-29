@@ -269,7 +269,12 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
         req.body.back === "order" ? url(res, `/platnosci/ksiazki/${req.params.id}`) :
         req.body.back === "oczekujace" ? url(res, "/platnosci/oczekujace") :
         base(res);
-      redirect(res, target, "success", `${result.alreadyPaid ? "To zamówienie było już oznaczone jako opłacone." : "Zaksięgowano wpłatę. Klient otrzymał mail z potwierdzeniem."}${result.shipmentMessage}${chatMessage}`);
+      const bookedMessage = result.alreadyPaid
+        ? "To zamówienie było już oznaczone jako opłacone."
+        : (result.mailFailed || result.mailWarning || result.warning)
+          ? "Zaksięgowano wpłatę."
+          : "Zaksięgowano wpłatę. Klient otrzymał mail z potwierdzeniem.";
+      redirect(res, target, "success", `${bookedMessage}${result.mailWarning || ""}${result.shipmentMessage || ""}${chatMessage}`);
     } catch (error) {
       const failTarget = req.body.back === "oczekujace" ? url(res, "/platnosci/oczekujace") : base(res);
       redirect(res, failTarget, "error", error.message);

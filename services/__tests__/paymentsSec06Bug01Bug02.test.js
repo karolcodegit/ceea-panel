@@ -900,6 +900,188 @@ test("markBookPaid ships the order and emails only the customer; a repeated clic
   });
 });
 
+test("A3-11: email failure after paid save does not fail the booking", async () => {
+  await withInpostEnv(async () => {
+    const { adminPayments, mockSupabase } = loadForShipmentMail(
+      unshippedOrder({ status: "awaiting_transfer" })
+    );
+    global.fetch = async () => {
+      mockSupabase.db.book_orders[0].status = "paid";
+      return { ok: false, json: async () => ({ error: "SMTP failed" }) };
+    };
+
+    const result = await adminPayments.markBookPaid(mockSupabase, "ord-mail");
+    assert.equal(result.mailFailed, true);
+    assert.match(result.mailWarning, /mail z potwierdzeniem mógł nie zostać wysłany/);
+    assert.equal(mockSupabase.db.book_orders[0].status, "shipped");
+    assert.match(result.shipmentMessage, /Przesyłka InPost utworzona/);
+  });
+});
+
+test("A3-11: HTTP 200 with mailFailed or warning still reports the booking and the mail warning", async () => {
+  await withInpostEnv(async () => {
+    for (const backendBody of [
+      { ok: true, alreadyPaid: false, mailFailed: true },
+      { ok: true, alreadyPaid: false, warning: "confirmation email failed" },
+    ]) {
+      const { adminPayments, mockSupabase } = loadForShipmentMail(
+        unshippedOrder({ status: "awaiting_transfer" })
+      );
+      global.fetch = async () => {
+        mockSupabase.db.book_orders[0].status = "paid";
+        return { ok: true, json: async () => backendBody };
+      };
+
+      const result = await adminPayments.markBookPaid(mockSupabase, "ord-mail");
+      assert.equal(result.alreadyPaid, false);
+      assert.match(result.mailWarning, /mail z potwierdzeniem mógł nie zostać wysłany/);
+      assert.equal(mockSupabase.db.book_orders[0].status, "shipped");
+    }
+  });
+});
+
+test("A3-11: booking still fails when the backend errors and the order stays unpaid", async () => {
+  await withInpostEnv(async () => {
+    const { adminPayments, mockSupabase } = loadForShipmentMail(
+      unshippedOrder({ status: "awaiting_transfer" })
+    );
+    global.fetch = async () => ({ ok: false, json: async () => ({ error: "backend down" }) });
+
+    await assert.rejects(() => adminPayments.markBookPaid(mockSupabase, "ord-mail"), /backend down/);
+    assert.equal(mockSupabase.db.book_orders[0].status, "awaiting_transfer");
+  });
+});
+
+test("A3-11: booking route reports success with a mail warning when paid was saved", async () => {
+  const values = { INPOST_API_TOKEN: "test", INPOST_ORG_ID: "test", BOOK_ORDER_INTERNAL_SECRET: "k".repeat(36) };
+  const before = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  const originalFetch = global.fetch;
+  Object.assign(process.env, values);
+
+  const order = unshippedOrder({ status: "awaiting_transfer" });
+  const sb = createMockSupabase({ book_orders: [order] });
+  const { registerAdminPayments, auth } = loadWithMocks({ supabase: sb });
+  global.fetch = async (url, options) => {
+    if (String(url).includes("/book-mark-paid")) {
+      sb.db.book_orders[0].status = "paid";
+      return { ok: false, json: async () => ({ error: "SMTP failed" }) };
+    }
+    return originalFetch(url, options);
+  };
+
+  const app = express();
+  app.locals.admins = new Map([
+    ["super@ceea.org.pl", { email: "super@ceea.org.pl", name: "Super", isSuper: true, qrSetup: true }],
+  ]);
+  app.use(express.urlencoded({ extended: true }));
+  app.use((req, _res, next) => { req.cookies = {}; next(); });
+  app.use(auth.setAdminPathFlag);
+  const router = express.Router();
+  router.use(auth.requireAdmin);
+  router.use((_req, res, next) => {
+    res.locals.adminModulePrefix = auth.ADMIN_PREFIX;
+    next();
+  });
+  registerAdminPayments(router, { renderStage: (_req, res) => res.status(200).send("ok") });
+  app.use(auth.ADMIN_PREFIX, router);
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const res = await originalFetch(`${baseUrl}/ceea-poznan-admin/platnosci/ksiazki/ord-mail/zaplacono`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        Authorization: "Bearer super-token",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: "back=order",
+    });
+    assert.equal(res.status, 302);
+    const loc = decodeURIComponent(res.headers.get("location") || "");
+    assert.match(loc, /\?success=/);
+    assert.doesNotMatch(loc, /\?error=/);
+    assert.match(loc, /Zaksięgowano wpłatę/);
+    assert.match(loc, /mail z potwierdzeniem mógł nie zostać wysłany/);
+    assert.doesNotMatch(loc, /Klient otrzymał mail z potwierdzeniem/);
+    assert.equal(sb.db.book_orders[0].status, "shipped");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("A3-11: booking route shows the mail warning on HTTP 200 with mailFailed", async () => {
+  const values = { INPOST_API_TOKEN: "test", INPOST_ORG_ID: "test", BOOK_ORDER_INTERNAL_SECRET: "k".repeat(36) };
+  const before = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  const originalFetch = global.fetch;
+  Object.assign(process.env, values);
+
+  const order = unshippedOrder({ status: "awaiting_transfer" });
+  const sb = createMockSupabase({ book_orders: [order] });
+  const { registerAdminPayments, auth } = loadWithMocks({ supabase: sb });
+  global.fetch = async (url, options) => {
+    if (String(url).includes("/book-mark-paid")) {
+      sb.db.book_orders[0].status = "paid";
+      return { ok: true, json: async () => ({ ok: true, alreadyPaid: false, mailFailed: true, warning: "SMTP failed" }) };
+    }
+    return originalFetch(url, options);
+  };
+
+  const app = express();
+  app.locals.admins = new Map([
+    ["super@ceea.org.pl", { email: "super@ceea.org.pl", name: "Super", isSuper: true, qrSetup: true }],
+  ]);
+  app.use(express.urlencoded({ extended: true }));
+  app.use((req, _res, next) => { req.cookies = {}; next(); });
+  app.use(auth.setAdminPathFlag);
+  const router = express.Router();
+  router.use(auth.requireAdmin);
+  router.use((_req, res, next) => {
+    res.locals.adminModulePrefix = auth.ADMIN_PREFIX;
+    next();
+  });
+  registerAdminPayments(router, { renderStage: (_req, res) => res.status(200).send("ok") });
+  app.use(auth.ADMIN_PREFIX, router);
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const res = await originalFetch(`${baseUrl}/ceea-poznan-admin/platnosci/ksiazki/ord-mail/zaplacono`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        Authorization: "Bearer super-token",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: "back=order",
+    });
+    assert.equal(res.status, 302);
+    const loc = decodeURIComponent(res.headers.get("location") || "");
+    assert.match(loc, /\?success=/);
+    assert.doesNotMatch(loc, /\?error=/);
+    assert.match(loc, /Zaksięgowano wpłatę/);
+    assert.match(loc, /mail z potwierdzeniem mógł nie zostać wysłany/);
+    assert.doesNotMatch(loc, /Klient otrzymał mail z potwierdzeniem/);
+    assert.equal(sb.db.book_orders[0].status, "shipped");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("ensure-shipment ships the order once; the shipping contact is emailed for Tpay orders only", async () => {
   await withInpostEnv(async () => {
     for (const [paymentMethod, expected] of [

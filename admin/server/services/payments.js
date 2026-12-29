@@ -417,8 +417,34 @@ async function markBookPaid(supabase, id) {
   const { data: order, error } = await supabase.from("book_orders").select("*").eq("id", id).single();
   if (error || !order) throw new Error("Nie znaleziono zamówienia");
   // Backend zna tylko „paid”: wysłane zamówienie cofnąłby do opłaconego i ponowił mail o wpłacie.
-  if (["shipped", "completed"].includes(order.status)) return { alreadyPaid: true, shipmentMessage: "" };
-  const json = await apiPost("/book-mark-paid", { orderId: id, orderNumber: order.order_number });
+  if (["shipped", "completed"].includes(order.status)) return { alreadyPaid: true, shipmentMessage: "", mailWarning: "" };
+  const unpaidBefore = order.status !== "paid";
+  let json;
+  let mailWarning = "";
+  try {
+    json = await apiPost("/book-mark-paid", { orderId: id, orderNumber: order.order_number });
+  } catch (apiError) {
+    // Backend zapisuje paid przed mailem. Błąd SMTP nie może wyglądać jak nieudane księgowanie.
+    if (!unpaidBefore) throw apiError;
+    const { data: refreshed, error: refreshError } = await supabase
+      .from("book_orders")
+      .select("id, status, order_number")
+      .eq("id", id)
+      .maybeSingle();
+    if (refreshError || !refreshed || !["paid", "shipped", "completed"].includes(refreshed.status)) {
+      throw apiError;
+    }
+    json = {
+      ok: true,
+      alreadyPaid: false,
+      order_number: refreshed.order_number || order.order_number,
+      mailFailed: true,
+    };
+    mailWarning = " UWAGA: mail z potwierdzeniem mógł nie zostać wysłany.";
+  }
+  if (!mailWarning && json && (json.mailFailed || json.warning)) {
+    mailWarning = " UWAGA: mail z potwierdzeniem mógł nie zostać wysłany.";
+  }
   if (order.invoice_id) {
     const { error: invoiceError } = await supabase.from("invoices").update({ status: "paid" }).eq("id", order.invoice_id);
     if (invoiceError) {
@@ -433,7 +459,7 @@ async function markBookPaid(supabase, id) {
   } catch (shipmentError) {
     shipmentMessage = " UWAGA: nie utworzono przesyłki (" + shipmentError.message + ") — utwórz ją ręcznie ze szczegółów zamówienia.";
   }
-  return { ...json, shipmentMessage };
+  return { ...json, shipmentMessage, mailWarning };
 }
 
 async function editCourseParticipant(supabase, id, body) {
@@ -750,13 +776,19 @@ function resolveImageConsent(payload) {
   if (hasBool(modern)) return asBool(modern);
   const refused = plGet(payload, "ImageConsentRefused", "imageConsentRefused", "WyrazamZgode", "wyrazamZgode");
   if (hasBool(refused)) return !asBool(refused);
-  return true;
+  return null;
 }
 
 function resolveDataProcessingConsent(payload) {
   const value = plGet(payload, "DataProcessingConsent", "dataProcessingConsent");
   if (hasBool(value)) return asBool(value);
-  return true;
+  return null;
+}
+
+function consentExportValue(value) {
+  if (value === true) return "Tak";
+  if (value === false) return "Nie";
+  return "brak danych";
 }
 
 function invoiceOf(record) {
@@ -833,8 +865,8 @@ function courseExportRow(payment) {
     "Kwota bazowa": exportValue(plGet(payload, "BaseAmount", "baseAmount")),
     "Kwota całkowita": exportValue(plGet(payload, "Total", "total")),
     "Opłata transakcyjna": exportValue(plGet(payload, "PaymentFee", "paymentFee")),
-    "Zgoda na przetwarzanie danych": yesNo(resolveDataProcessingConsent(payload)),
-    "Zgoda na utrwalanie wizerunku": yesNo(resolveImageConsent(payload)),
+    "Zgoda na przetwarzanie danych": consentExportValue(resolveDataProcessingConsent(payload)),
+    "Zgoda na utrwalanie wizerunku": consentExportValue(resolveImageConsent(payload)),
     "Prośba o fakturę": wantsInvoice,
     "Nazwa do faktury": exportValue(plGet(payload, "InvoiceName", "invoiceName")),
     "Ulica (faktura)": exportValue(plGet(payload, "InvoiceStreet", "invoiceStreet")),
