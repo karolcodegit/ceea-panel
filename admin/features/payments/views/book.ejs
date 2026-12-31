@@ -15,7 +15,7 @@
   <div class="adm-detail-status">
     <span class="adm-status <%= isPaid ? 'is-ok' : (isCanceled ? 'is-alert' : '') %>"><%= h.paymentStatus(order.status) %></span>
     <span>Zamówiono: <%= h.formatDateTime(order.created_at) %></span>
-    <% if (adminUser && adminUser.isSuper && !isCanceled && !['paid','shipped','completed'].includes(order.status)) { %>
+    <% if (adminUser && !isCanceled && !['paid','shipped','completed'].includes(order.status)) { %>
       <form method="POST" action="<%= modulePrefix %>/platnosci/ksiazki/<%= order.id %>/zaplacono" data-confirm="Zaksięgować wpłatę? Przesyłka InPost utworzy się automatycznie, zamówienie oznaczy się jako wysłane, a klient dostanie maile o wpłacie i przesyłce.">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
         <input type="hidden" name="back" value="order" />
@@ -135,7 +135,7 @@
         <% } %>
       </section>
 
-      <% if (adminUser && adminUser.isSuper && !isCanceled) { %>
+      <% if (adminUser && !isCanceled) { %>
         <section class="adm-panel adm-detail-card is-danger">
           <h2>Anulowanie zamówienia</h2>
           <form method="POST" action="<%= modulePrefix %>/platnosci/ksiazki/<%= order.id %>/anuluj" data-confirm="Anulować całe zamówienie?">

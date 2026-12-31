@@ -16,7 +16,7 @@
     <span class="adm-status <%= payment.status === 'paid' ? 'is-ok' : (payment.status === 'canceled' ? 'is-alert' : '') %>"><%= h.paymentStatus(payment.status) %></span>
     <span>Zgłoszenie: <%= h.formatDateTime(payment.created_at) %></span>
     <span>Opłacono: <%= payment.paid_at ? h.formatDateTime(payment.paid_at) : '—' %></span>
-    <% if (adminUser && adminUser.isSuper && payment.status !== 'paid' && payment.status !== 'canceled') { %>
+    <% if (adminUser && payment.status !== 'paid' && payment.status !== 'canceled') { %>
       <form method="POST" action="<%= modulePrefix %>/platnosci/<%= payment.id %>/zaplacono" data-confirm="Oznaczyć jako zapłacone? Kursant otrzyma mail z potwierdzeniem.">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
         <input type="hidden" name="back" value="kursy" />
@@ -134,7 +134,7 @@
         <% } %>
       </section>
 
-      <% if (adminUser && adminUser.isSuper) { %>
+      <% if (adminUser) { %>
         <section class="adm-panel adm-detail-card is-danger">
           <h2>Usunięcie uczestnika</h2>
           <p class="adm-muted">Usuwa zapis na kurs i rekord płatności. Konto użytkownika i faktura zostają.</p>

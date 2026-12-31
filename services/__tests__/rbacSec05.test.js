@@ -273,15 +273,15 @@ test.after(() => {
   restoreEnv();
 });
 
-const SEC05_ROUTES = [
+const RESTORED_ADMIN_ROUTES = [
   {
     name: "POST /platnosci/:id/usun-uczestnika",
     method: "POST",
     path: "/ceea-poznan-admin/platnosci/pay-1/usun-uczestnika",
     body: "",
     isApi: false,
-    expectedSuperStatus: 302,
-    expectedSuperLocation: /success=/,
+    expectedStatus: 302,
+    expectedLocation: /success=/,
     expectedDbTables: ["payments", "enrollments"],
   },
   {
@@ -290,8 +290,8 @@ const SEC05_ROUTES = [
     path: "/ceea-poznan-admin/ustawienia/firma",
     body: "name_company=CEEA&bank_account=PL00000000000000000000000000",
     isApi: false,
-    expectedSuperStatus: 302,
-    expectedSuperLocation: /success=/,
+    expectedStatus: 302,
+    expectedLocation: /success=/,
     expectedDbTables: ["company_settings"],
   },
   {
@@ -299,7 +299,7 @@ const SEC05_ROUTES = [
     method: "GET",
     path: "/ceea-poznan-admin/ustawienia/eksport",
     isApi: false,
-    expectedSuperStatus: 200,
+    expectedStatus: 200,
     expectedDbTables: ["users", "enrollments", "materials"],
   },
   {
@@ -308,8 +308,8 @@ const SEC05_ROUTES = [
     path: "/ceea-poznan-admin/kursy/course-1/usun",
     body: "",
     isApi: false,
-    expectedSuperStatus: 302,
-    expectedSuperLocation: /success=/,
+    expectedStatus: 302,
+    expectedLocation: /success=/,
     expectedDbTables: ["courses"],
   },
   {
@@ -317,12 +317,90 @@ const SEC05_ROUTES = [
     method: "GET",
     path: "/ceea-poznan-admin/api/media/sign",
     isApi: true,
-    expectedSuperStatus: 200,
+    expectedStatus: 200,
     expectedDbTables: [],
   },
 ];
 
-test("admin modules: zwykły admin jest blokowany, a super admin ma dostęp do wszystkich tras SEC-05", async () => {
+const API_KEY_ROUTES = [
+  {
+    name: "POST /ustawienia/klucze",
+    method: "POST",
+    path: "/ceea-poznan-admin/ustawienia/klucze",
+    body: "service=Cloudinary&key_name=API_KEY&value=secret",
+    isApi: false,
+  },
+  {
+    name: "POST /ustawienia/klucze/:id/usun",
+    method: "POST",
+    path: "/ceea-poznan-admin/ustawienia/klucze/key-1/usun",
+    body: "",
+    isApi: false,
+  },
+  {
+    name: "POST /ustawienia/klucze/:id/wartosc",
+    method: "POST",
+    path: "/ceea-poznan-admin/ustawienia/klucze/key-1/wartosc",
+    body: "",
+    isApi: true,
+  },
+];
+
+async function callRoute(baseUrl, tc, { token, accept }) {
+  return fetch(`${baseUrl}${tc.path}`, {
+    method: tc.method,
+    redirect: "manual",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      Accept: accept || (tc.isApi ? "application/json" : "text/html"),
+      ...(tc.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+    },
+    ...(tc.method === "POST" ? { body: tc.body || "" } : {}),
+  });
+}
+
+async function assertRestoredAccess(res, tc, label) {
+  assert.equal(res.status, tc.expectedStatus, `[${label}] ${tc.name} powinien działać dla zalogowanego admina`);
+  if (tc.expectedLocation) {
+    const location = decodeURIComponent(res.headers.get("location") || "");
+    assert.match(location, tc.expectedLocation);
+    assert.doesNotMatch(location, /uprawnień super admina/);
+  }
+  if (tc.path.endsWith("/ustawienia/eksport")) {
+    const backup = await res.json();
+    assert.ok(Array.isArray(backup.users));
+    assert.ok(Array.isArray(backup.enrollments));
+    assert.ok(Array.isArray(backup.materials));
+  }
+  if (tc.path.endsWith("/api/media/sign")) {
+    const signed = await res.json();
+    assert.equal(signed.cloudName, "test-cloud");
+    assert.equal(signed.username, "owner@ceea.org.pl");
+    assert.ok(typeof signed.signature === "string" && signed.signature.length === 40);
+  }
+}
+
+function assertDbTables(mockSupabase, tc, label) {
+  for (const expectedTable of tc.expectedDbTables) {
+    assert.ok(
+      mockSupabase.calls.some((c) => c.table === expectedTable),
+      `[${label}] ${tc.name} powinien użyć tabeli ${expectedTable}`
+    );
+  }
+}
+
+async function assertKeyRouteBlocked(res, tc, label) {
+  if (tc.isApi) {
+    assert.equal(res.status, 403, `[${label}] ${tc.name} powinien zwrócić 403 dla zwykłego admina`);
+    const json = await res.json();
+    assert.match(json.error, /super admina/i);
+  } else {
+    assert.equal(res.status, 302, `[${label}] ${tc.name} powinien przekierować zwykłego admina`);
+    assert.match(decodeURIComponent(res.headers.get("location") || ""), /uprawnień super admina/);
+  }
+}
+
+test("admin modules: zwykły admin ma dostęp do dawnych tras SEC-05 poza kluczami API", async () => {
   let mockSupabase;
   const srv = await createAdminApp((app, auth) => {
     mockSupabase = require(SUPABASE_PATH);
@@ -341,85 +419,23 @@ test("admin modules: zwykły admin jest blokowany, a super admin ma dostęp do w
   });
 
   try {
-    for (const tc of SEC05_ROUTES) {
+    for (const tc of RESTORED_ADMIN_ROUTES) {
       mockSupabase.reset();
+      const regularRes = await callRoute(srv.baseUrl, tc, { token: "regular-token" });
+      await assertRestoredAccess(regularRes, tc, "admin");
+      assertDbTables(mockSupabase, tc, "admin");
 
-      // 1) Zwykły admin — żądanie przeglądarkowe (HTML)
-      const regularRes = await fetch(`${srv.baseUrl}${tc.path}`, {
-        method: tc.method,
-        redirect: "manual",
-        headers: {
-          Authorization: "Bearer regular-token",
-          Accept: "text/html",
-          ...(tc.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-        },
-        ...(tc.method === "POST" ? { body: tc.body } : {}),
-      });
-
-      if (tc.isApi) {
-        assert.equal(regularRes.status, 403, `[admin] ${tc.name} powinien zwrócić 403 dla zwykłego admina`);
-        const json = await regularRes.json();
-        assert.match(json.error, /super admina/i);
-      } else {
-        assert.equal(regularRes.status, 302, `[admin] ${tc.name} powinien przekierować zwykłego admina`);
-        assert.match(regularRes.headers.get("location") || "", /\/ceea-poznan-admin\/\?error=/);
-      }
-      assert.equal(mockSupabase.calls.length, 0, `[admin] ${tc.name} nie może wykonać zapytań DB dla zwykłego admina`);
-
-      // 2) Zwykły admin — żądanie JSON (Accept: application/json) -> 403
-      const regularJsonRes = await fetch(`${srv.baseUrl}${tc.path}`, {
-        method: tc.method,
-        redirect: "manual",
-        headers: {
-          Authorization: "Bearer regular-token",
-          Accept: "application/json",
-          ...(tc.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-        },
-        ...(tc.method === "POST" ? { body: tc.body } : {}),
-      });
-      assert.equal(regularJsonRes.status, 403, `[admin] ${tc.name} z Accept: application/json powinien zwrócić 403`);
-      assert.equal(mockSupabase.calls.length, 0, `[admin] ${tc.name} (JSON) nie może dotknąć DB dla zwykłego admina`);
-
-      // 3) Super admin — dostęp dozwolony
-      const superRes = await fetch(`${srv.baseUrl}${tc.path}`, {
-        method: tc.method,
-        redirect: "manual",
-        headers: {
-          Authorization: "Bearer super-token",
-          Accept: tc.isApi ? "application/json" : "text/html",
-          ...(tc.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-        },
-        ...(tc.method === "POST" ? { body: tc.body } : {}),
-      });
-      assert.equal(superRes.status, tc.expectedSuperStatus, `[admin] ${tc.name} powinien działać dla super admina`);
-      if (tc.expectedSuperLocation) {
-        assert.match(superRes.headers.get("location") || "", tc.expectedSuperLocation);
-      }
-      if (tc.path.endsWith("/ustawienia/eksport")) {
-        const backup = await superRes.json();
-        assert.ok(Array.isArray(backup.users));
-        assert.ok(Array.isArray(backup.enrollments));
-        assert.ok(Array.isArray(backup.materials));
-      }
-      if (tc.path.endsWith("/api/media/sign")) {
-        const signed = await superRes.json();
-        assert.equal(signed.cloudName, "test-cloud");
-        assert.equal(signed.username, "owner@ceea.org.pl");
-        assert.ok(typeof signed.signature === "string" && signed.signature.length === 40);
-      }
-      for (const expectedTable of tc.expectedDbTables) {
-        assert.ok(
-          mockSupabase.calls.some((c) => c.table === expectedTable),
-          `[admin] ${tc.name} powinien użyć tabeli ${expectedTable} dla super admina`
-        );
-      }
+      mockSupabase.reset();
+      const superRes = await callRoute(srv.baseUrl, tc, { token: "super-token" });
+      await assertRestoredAccess(superRes, tc, "admin-super");
+      assertDbTables(mockSupabase, tc, "admin-super");
     }
   } finally {
     await srv.close();
   }
 });
 
-test("routes/admin.js: pełny router admina egzekwuje superOnly na wszystkich trasach SEC-05", async () => {
+test("routes/admin.js: zwykły admin ma dostęp do dawnych tras SEC-05 poza kluczami API", async () => {
   let mockSupabase;
   const srv = await createAdminApp((app, auth) => {
     mockSupabase = require(SUPABASE_PATH);
@@ -427,78 +443,112 @@ test("routes/admin.js: pełny router admina egzekwuje superOnly na wszystkich tr
   });
 
   try {
-    for (const tc of SEC05_ROUTES) {
+    for (const tc of RESTORED_ADMIN_ROUTES) {
       mockSupabase.reset();
+      const regularRes = await callRoute(srv.baseUrl, tc, { token: "regular-token" });
+      await assertRestoredAccess(regularRes, tc, "routes/admin");
+      assertDbTables(mockSupabase, tc, "routes/admin");
 
-      // 1) Zwykły admin — zablokowany (HTML)
-      const regularRes = await fetch(`${srv.baseUrl}${tc.path}`, {
-        method: tc.method,
-        redirect: "manual",
-        headers: {
-          Authorization: "Bearer regular-token",
-          Accept: "text/html",
-          ...(tc.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-        },
-        ...(tc.method === "POST" ? { body: tc.body } : {}),
-      });
-
-      if (tc.isApi) {
-        assert.equal(regularRes.status, 403, `[routes/admin] ${tc.name} powinien zwrócić 403 dla zwykłego admina`);
-      } else {
-        assert.equal(regularRes.status, 302, `[routes/admin] ${tc.name} powinien przekierować zwykłego admina`);
-        assert.match(regularRes.headers.get("location") || "", /\/ceea-poznan-admin\/\?error=/);
-      }
-      const nonNotifCalls = mockSupabase.calls.filter((c) => c.table !== "notifications");
-      assert.equal(nonNotifCalls.length, 0, `[routes/admin] ${tc.name} nie może wykonać zapytań DB dla zwykłego admina`);
-
-      // 2) Zwykły admin — zablokowany (Accept: application/json -> 403)
       mockSupabase.reset();
-      const regularJsonRes = await fetch(`${srv.baseUrl}${tc.path}`, {
-        method: tc.method,
-        redirect: "manual",
-        headers: {
-          Authorization: "Bearer regular-token",
-          Accept: "application/json",
-          ...(tc.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-        },
-        ...(tc.method === "POST" ? { body: tc.body } : {}),
-      });
-      assert.equal(regularJsonRes.status, 403, `[routes/admin] ${tc.name} (JSON) powinien zwrócić 403`);
-      const nonNotifJsonCalls = mockSupabase.calls.filter((c) => c.table !== "notifications");
-      assert.equal(nonNotifJsonCalls.length, 0, `[routes/admin] ${tc.name} (JSON) nie może dotknąć DB`);
-
-      // 3) Super admin — dostęp dozwolony
-      mockSupabase.reset();
-      const superRes = await fetch(`${srv.baseUrl}${tc.path}`, {
-        method: tc.method,
-        redirect: "manual",
-        headers: {
-          Authorization: "Bearer super-token",
-          Accept: tc.isApi ? "application/json" : "text/html",
-          ...(tc.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-        },
-        ...(tc.method === "POST" ? { body: tc.body } : {}),
-      });
-      assert.equal(superRes.status, tc.expectedSuperStatus, `[routes/admin] ${tc.name} powinien działać dla super admina`);
-      if (tc.expectedSuperLocation) {
-        assert.match(superRes.headers.get("location") || "", tc.expectedSuperLocation);
-      }
-      for (const expectedTable of tc.expectedDbTables) {
-        assert.ok(
-          mockSupabase.calls.some((c) => c.table === expectedTable),
-          `[routes/admin] ${tc.name} powinien użyć tabeli ${expectedTable} dla super admina`
-        );
-      }
+      const superRes = await callRoute(srv.baseUrl, tc, { token: "super-token" });
+      await assertRestoredAccess(superRes, tc, "routes/admin-super");
+      assertDbTables(mockSupabase, tc, "routes/admin-super");
     }
   } finally {
     await srv.close();
   }
 });
 
-test("widoki admin ukrywają akcje SEC-05 przed zwykłym adminem i pokazują super adminowi", async () => {
+test("klucze API zostają tylko dla super admina", async () => {
+  let mockSupabase;
+  const srv = await createAdminApp((app, auth) => {
+    mockSupabase = require(SUPABASE_PATH);
+    const adminMod = express.Router();
+    adminMod.use(auth.requireAdmin);
+    adminMod.use((_req, res, next) => {
+      res.locals.adminModulePrefix = auth.ADMIN_PREFIX;
+      next();
+    });
+    const renderStage = (_req, res, opts) => res.status(200).json({
+      keys: opts.extras?.keys,
+      isSuperUser: opts.extras?.isSuperUser,
+    });
+    require(ADMIN_SETTINGS_MODULE_PATH)(adminMod, { renderStage });
+    app.use(auth.ADMIN_PREFIX, adminMod);
+  });
+
+  try {
+    for (const tc of API_KEY_ROUTES) {
+      mockSupabase.reset();
+      const loggedOut = await callRoute(srv.baseUrl, tc, {});
+      assert.equal(loggedOut.status, 302, `${tc.name} bez logowania powinien przekierować`);
+      assert.equal(loggedOut.headers.get("location"), "/ceea-poznan-admin/");
+      assert.equal(mockSupabase.calls.length, 0, `${tc.name} bez logowania nie może ruszać bazy`);
+
+      mockSupabase.reset();
+      const regularHtml = await callRoute(srv.baseUrl, tc, { token: "regular-token", accept: "text/html" });
+      await assertKeyRouteBlocked(regularHtml, { ...tc, isApi: false }, "admin");
+      assert.equal(
+        mockSupabase.calls.filter((c) => c.table === "admin_api_keys").length,
+        0,
+        `[admin] ${tc.name} nie może ruszać kluczy API dla zwykłego admina`
+      );
+
+      mockSupabase.reset();
+      const regularJson = await callRoute(srv.baseUrl, tc, { token: "regular-token", accept: "application/json" });
+      await assertKeyRouteBlocked(regularJson, { ...tc, isApi: true }, "admin-json");
+      assert.equal(mockSupabase.calls.filter((c) => c.table === "admin_api_keys").length, 0);
+
+      mockSupabase.reset();
+      const superRes = await callRoute(srv.baseUrl, tc, {
+        token: "super-token",
+        accept: tc.isApi ? "application/json" : "text/html",
+      });
+      if (tc.isApi) {
+        assert.notEqual(superRes.status, 403, `[admin] ${tc.name} nie może odrzucić super admina przez RBAC`);
+      } else {
+        assert.equal(superRes.status, 302, `[admin] ${tc.name} powinien dojść do obsługi dla super admina`);
+        assert.doesNotMatch(
+          decodeURIComponent(superRes.headers.get("location") || ""),
+          /uprawnień super admina/
+        );
+      }
+      if (!tc.path.endsWith("/ustawienia/klucze")) {
+        assert.ok(
+          mockSupabase.calls.some((c) => c.table === "admin_api_keys"),
+          `[admin] ${tc.name} powinien dojść do tabeli kluczy dla super admina`
+        );
+      }
+    }
+
+    mockSupabase.reset();
+    const regularSettings = await fetch(`${srv.baseUrl}/ceea-poznan-admin/ustawienia`, {
+      headers: { Authorization: "Bearer regular-token", Accept: "application/json" },
+    });
+    assert.equal(regularSettings.status, 200);
+    const regularBody = await regularSettings.json();
+    assert.equal(regularBody.isSuperUser, false);
+    assert.deepEqual(regularBody.keys, []);
+    assert.equal(mockSupabase.calls.some((c) => c.table === "admin_api_keys"), false);
+
+    mockSupabase.reset();
+    const superSettings = await fetch(`${srv.baseUrl}/ceea-poznan-admin/ustawienia`, {
+      headers: { Authorization: "Bearer super-token", Accept: "application/json" },
+    });
+    assert.equal(superSettings.status, 200);
+    const superBody = await superSettings.json();
+    assert.equal(superBody.isSuperUser, true);
+    assert.equal(mockSupabase.calls.some((c) => c.table === "admin_api_keys"), true);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("widoki admin pokazują zwykłemu adminowi przywrócone akcje i ukrywają klucze API", async () => {
   const viewHelpers = require("../../admin/server/view-helpers");
   const courseViewPath = path.join(__dirname, "../../admin/features/payments/views/course.ejs");
   const settingsViewPath = path.join(__dirname, "../../admin/features/settings/views/stage.ejs");
+  const mailViewPath = path.join(__dirname, "../../admin/features/mail/views/stage.ejs");
 
   const courseModel = {
     payment: {
@@ -525,13 +575,32 @@ test("widoki admin ukrywają akcje SEC-05 przed zwykłym adminem i pokazują sup
     ...courseModel,
     adminUser: { email: "staff@ceea.org.pl", isSuper: false },
   });
-  assert.doesNotMatch(regularCourseHtml, /\/usun-uczestnika/);
+  assert.match(regularCourseHtml, /\/platnosci\/pay-1\/usun-uczestnika/);
 
   const superCourseHtml = await ejs.renderFile(courseViewPath, {
     ...courseModel,
     adminUser: { email: "super@ceea.org.pl", isSuper: true },
   });
   assert.match(superCourseHtml, /\/platnosci\/pay-1\/usun-uczestnika/);
+
+  const unpaidCourse = {
+    ...courseModel,
+    payment: { ...courseModel.payment, status: "awaiting_transfer", paid_at: null },
+  };
+  const regularUnpaidHtml = await ejs.renderFile(courseViewPath, {
+    ...unpaidCourse,
+    adminUser: { email: "staff@ceea.org.pl", isSuper: false },
+  });
+  assert.match(regularUnpaidHtml, /\/platnosci\/pay-1\/zaplacono/);
+  assert.match(regularUnpaidHtml, /Zaksięguj wpłatę/);
+  assert.match(regularUnpaidHtml, /\/platnosci\/pay-1\/anuluj/);
+
+  const superUnpaidHtml = await ejs.renderFile(courseViewPath, {
+    ...unpaidCourse,
+    adminUser: { email: "super@ceea.org.pl", isSuper: true },
+  });
+  assert.match(superUnpaidHtml, /\/platnosci\/pay-1\/zaplacono/);
+  assert.match(superUnpaidHtml, /\/platnosci\/pay-1\/anuluj/);
 
   const settingsModel = {
     company: { name_company: "CEEA Poznań", bank_account: "PL123" },
@@ -546,9 +615,12 @@ test("widoki admin ukrywają akcje SEC-05 przed zwykłym adminem i pokazują sup
     ...settingsModel,
     isSuperUser: false,
   });
-  assert.doesNotMatch(regularSettingsHtml, /\/ustawienia\/eksport/);
-  assert.doesNotMatch(regularSettingsHtml, /action="\/ceea-poznan-admin\/ustawienia\/firma"/);
-  assert.match(regularSettingsHtml, /<fieldset disabled/);
+  assert.match(regularSettingsHtml, /\/ustawienia\/eksport/);
+  assert.match(regularSettingsHtml, /action="\/ceea-poznan-admin\/ustawienia\/firma"/);
+  assert.doesNotMatch(regularSettingsHtml, /<fieldset disabled/);
+  assert.doesNotMatch(regularSettingsHtml, /Klucze API/);
+  assert.doesNotMatch(regularSettingsHtml, /\/ustawienia\/klucze/);
+  assert.doesNotMatch(regularSettingsHtml, /keyRevealModal/);
 
   const superSettingsHtml = await ejs.renderFile(settingsViewPath, {
     ...settingsModel,
@@ -556,4 +628,86 @@ test("widoki admin ukrywają akcje SEC-05 przed zwykłym adminem i pokazują sup
   });
   assert.match(superSettingsHtml, /\/ustawienia\/eksport/);
   assert.match(superSettingsHtml, /action="\/ceea-poznan-admin\/ustawienia\/firma"/);
+  assert.match(superSettingsHtml, /Klucze API/);
+  assert.match(superSettingsHtml, /action="\/ceea-poznan-admin\/ustawienia\/klucze"/);
+  assert.match(superSettingsHtml, /keyRevealModal/);
+
+  const mailModel = {
+    stats: { pending: 0, sentToday: 0, remaining: 200, failed: 1, limit: 200 },
+    logs: [{ id: "mail-1", status: "failed", to: "jan@example.com", subject: "Test", created_at: "2026-12-01T10:00:00Z" }],
+    activity: { items: [], errorCount: 1, sentCount: 0, sentLimit: 10 },
+    templates: [],
+    courses: [],
+    query: {},
+    sent: null,
+    error: null,
+    modulePrefix: "/ceea-poznan-admin",
+    csrfToken: "csrf-test",
+    h: viewHelpers,
+    polpoLimits: {},
+  };
+  const regularMailHtml = await ejs.renderFile(mailViewPath, {
+    ...mailModel,
+    adminUser: { email: "staff@ceea.org.pl", isSuper: false },
+  });
+  assert.match(regularMailHtml, /id="btnSend"/);
+  assert.match(regularMailHtml, /\/maile\/retry-all/);
+});
+
+test("zwykły admin może zaksięgować i anulować wpłatę, a wylogowany POST wraca do logowania", async () => {
+  let mockSupabase;
+  const srv = await createAdminApp((app, auth) => {
+    mockSupabase = require(SUPABASE_PATH);
+    const adminMod = express.Router();
+    adminMod.use(auth.requireAdmin);
+    adminMod.use((_req, res, next) => {
+      res.locals.adminModulePrefix = auth.ADMIN_PREFIX;
+      next();
+    });
+    const renderStage = (_req, res, opts) => res.status(200).json({ rendered: opts.pageTitle });
+    require(ADMIN_PAYMENTS_MODULE_PATH)(adminMod, { renderStage });
+    app.use(auth.ADMIN_PREFIX, adminMod);
+  });
+
+  const paymentPaths = [
+    "/ceea-poznan-admin/platnosci/pay-1/zaplacono",
+    "/ceea-poznan-admin/platnosci/ksiazki/order-1/zaplacono",
+    "/ceea-poznan-admin/platnosci/pay-1/anuluj",
+    "/ceea-poznan-admin/platnosci/ksiazki/order-1/anuluj",
+  ];
+
+  try {
+    for (const paymentPath of paymentPaths) {
+      mockSupabase.reset();
+      const loggedOut = await fetch(`${srv.baseUrl}${paymentPath}`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { Accept: "text/html", "Content-Type": "application/x-www-form-urlencoded" },
+        body: "",
+      });
+      assert.equal(loggedOut.status, 302, `${paymentPath} bez logowania powinien przekierować`);
+      assert.equal(loggedOut.headers.get("location"), "/ceea-poznan-admin/");
+      assert.equal(mockSupabase.calls.length, 0, `${paymentPath} bez logowania nie może ruszać bazy`);
+
+      mockSupabase.reset();
+      const regularRes = await fetch(`${srv.baseUrl}${paymentPath}`, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          Authorization: "Bearer regular-token",
+          Accept: "text/html",
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: "",
+      });
+      assert.equal(regularRes.status, 302, `${paymentPath} powinien przyjąć zwykłego admina`);
+      assert.doesNotMatch(
+        decodeURIComponent(regularRes.headers.get("location") || ""),
+        /uprawnień super admina/
+      );
+      assert.ok(mockSupabase.calls.length > 0, `${paymentPath} powinien dojść do obsługi płatności dla zwykłego admina`);
+    }
+  } finally {
+    await srv.close();
+  }
 });

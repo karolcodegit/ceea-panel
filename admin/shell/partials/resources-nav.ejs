@@ -1,15 +1,14 @@
 <%
-  const isSuperAdmin = !!(locals.adminUser && adminUser.isSuper);
   const resources = [
     { name: "Polpo Mail", url: "https://polpomail.com" },
     { name: "tpay panel", url: "https://panel.tpay.com" },
-    { name: "Google Cloud", url: "https://console.cloud.google.com", superOnly: true },
-    { name: "Supabase", url: "https://supabase.com/dashboard", superOnly: true },
-    { name: "Northflank", url: "https://app.northflank.com", superOnly: true },
-    { name: "Cloudflare", url: "https://dash.cloudflare.com", superOnly: true },
-    { name: "OVH", url: "https://www.ovh.com/manager", superOnly: true },
-    { name: "Netlify", url: "https://app.netlify.com", superOnly: true },
-  ].filter((resource) => !resource.superOnly || isSuperAdmin);
+    { name: "Google Cloud", url: "https://console.cloud.google.com" },
+    { name: "Supabase", url: "https://supabase.com/dashboard" },
+    { name: "Northflank", url: "https://app.northflank.com" },
+    { name: "Cloudflare", url: "https://dash.cloudflare.com" },
+    { name: "OVH", url: "https://www.ovh.com/manager" },
+    { name: "Netlify", url: "https://app.netlify.com" },
+  ];
 %>
 <div class="adm-nav-group adm-resources">
   <button type="button" class="adm-resources-toggle" data-adm-resources-toggle aria-expanded="false">

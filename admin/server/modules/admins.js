@@ -1,4 +1,4 @@
-const { ADMIN_PREFIX, superOnly } = require("../../../middleware/auth");
+const { ADMIN_PREFIX } = require("../../../middleware/auth");
 const adminsService = require("../../../services/admins");
 const { sendAdminSetupEmail } = require("../../../services/mailer");
 const { absoluteUrl } = require("../../../utils/absoluteUrl");
@@ -44,7 +44,7 @@ module.exports = function registerAdminRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/admini", superOnly, async (req, res) => {
+  router.post("/admini", async (req, res) => {
     try {
       const { email, setupToken } = await adminsService.createAdmin(req.body, req.app);
       const fallbackLink = await sendSetupLink(email, req.body.name, setupToken);
@@ -68,7 +68,7 @@ module.exports = function registerAdminRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/admini/:email/usun", superOnly, async (req, res) => {
+  router.post("/admini/:email/usun", async (req, res) => {
     try {
       await adminsService.removeAdmin(req.params.email, res.locals.adminUser?.email, req.app);
       await recordAuditEvent({
@@ -84,7 +84,7 @@ module.exports = function registerAdminRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/admini/:email/reset-2fa", superOnly, async (req, res) => {
+  router.post("/admini/:email/reset-2fa", async (req, res) => {
     try {
       const { setupToken } = await adminsService.reset2fa(req.params.email, req.app);
       const fallbackLink = await sendSetupLink(req.params.email, "", setupToken);

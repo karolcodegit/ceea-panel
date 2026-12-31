@@ -1,6 +1,5 @@
 const supabase = require("../../../config/supabase");
 const payments = require("../services/payments");
-const { superOnly } = require("../../../middleware/auth");
 const { asyncHandler } = require("../../../utils/asyncHandler");
 const { recordAuditEvent } = require("../../../services/auditLog");
 const transferConfirmations = require("../../../services/agent/transferConfirmations");
@@ -101,7 +100,7 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     res.send(file.data);
   }));
 
-  router.post("/platnosci/potwierdzenia/:id/odrzuc", superOnly, asyncHandler(async (req, res) => {
+  router.post("/platnosci/potwierdzenia/:id/odrzuc", asyncHandler(async (req, res) => {
     const row = await transferConfirmations.reject(supabase, req.params.id);
     if (!row) return redirect(res, base(res), "error", "To potwierdzenie nie czeka już na sprawdzenie.");
     await recordAuditEvent({
@@ -148,7 +147,7 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/platnosci/:id/anuluj", superOnly, async (req, res) => {
+  router.post("/platnosci/:id/anuluj", async (req, res) => {
     try {
       await payments.cancelCoursePayment(supabase, req.params.id);
       await recordAuditEvent({
@@ -170,7 +169,7 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/platnosci/:id/zaplacono", superOnly, async (req, res) => {
+  router.post("/platnosci/:id/zaplacono", async (req, res) => {
     try {
       const result = await payments.markCoursePaid(supabase, req.params.id);
       await recordAuditEvent({
@@ -213,7 +212,7 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/platnosci/:id/usun-uczestnika", superOnly, async (req, res) => {
+  router.post("/platnosci/:id/usun-uczestnika", async (req, res) => {
     try {
       const result = await payments.deleteCourseParticipant(supabase, req.params.id);
       await recordAuditEvent({
@@ -252,7 +251,7 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/platnosci/ksiazki/:id/zaplacono", superOnly, async (req, res) => {
+  router.post("/platnosci/ksiazki/:id/zaplacono", async (req, res) => {
     try {
       const result = await payments.markBookPaid(supabase, req.params.id);
       await recordAuditEvent({
@@ -356,7 +355,7 @@ module.exports = function registerPaymentRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/platnosci/ksiazki/:id/anuluj", superOnly, async (req, res) => {
+  router.post("/platnosci/ksiazki/:id/anuluj", async (req, res) => {
     try {
       await payments.cancelOrder(supabase, req.params.id);
       await recordAuditEvent({

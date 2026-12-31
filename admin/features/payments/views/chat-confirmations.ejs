@@ -16,7 +16,7 @@
           <% if (row.file_type) { %><a class="adm-button" href="<%= modulePrefix %>/platnosci/potwierdzenia/<%= row.id %>/plik">Pobierz plik</a><% } %>
           <% if (row.status === 'pending') { %>
             <p class="adm-muted">Sprawdź wpłatę na koncie. Aby zatwierdzić, użyj „Zaksięguj wpłatę” u góry strony.</p>
-            <% if (adminUser && adminUser.isSuper) { %>
+            <% if (adminUser) { %>
               <form method="POST" action="<%= modulePrefix %>/platnosci/potwierdzenia/<%= row.id %>/odrzuc" data-confirm="Odrzucić to potwierdzenie? Klient będzie mógł wysłać nowe.">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                 <button class="adm-button" type="submit">Odrzuć potwierdzenie</button>

@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════════════
 const express = require("express");
 const router = express.Router();
-const { ADMIN_PREFIX, requireAdmin, adminOnly, superOnly } = require("../middleware/auth");
+const { ADMIN_PREFIX, requireAdmin, adminOnly } = require("../middleware/auth");
 const { getFlags, setFlag } = require("../services/flags");
 const { recordAuditEvent } = require("../services/auditLog");
 
-router.post("/ustawienia/serwis", adminOnly, requireAdmin, superOnly, async (req, res) => {
+router.post("/ustawienia/serwis", adminOnly, requireAdmin, async (req, res) => {
   try {
     const clean = (v, max = 300) => (v || "").toString().trim().slice(0, max);
     const by = res.locals.adminUser?.email;

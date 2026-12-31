@@ -1,6 +1,6 @@
 const path = require("path");
 const express = require("express");
-const { ADMIN_PREFIX, requireAdmin, superOnly } = require("../../middleware/auth");
+const { ADMIN_PREFIX, requireAdmin } = require("../../middleware/auth");
 const adminModules = require("../../config/admin-modules");
 const dashboardService = require("./services/dashboard");
 const executiveDashboard = require("./services/executiveDashboard");
@@ -31,14 +31,12 @@ function currentPaths(res) {
 
 function navigationGroups(adminUser, paths) {
   const overview = [{ id: "home", label: "Pulpit", href: paths.home, icon: "home" }];
-  if (adminUser?.isSuper) {
-    overview.push({
-      id: "dashboard",
-      label: "Pulpit ownerski",
-      href: `${ADMIN_PREFIX}/pulpit-legacy`,
-      icon: "dashboard",
-    });
-  }
+  overview.push({
+    id: "dashboard",
+    label: "Pulpit ownerski",
+    href: `${ADMIN_PREFIX}/pulpit-legacy`,
+    icon: "dashboard",
+  });
   return [
     { label: "Przegląd", items: overview },
     {
@@ -140,7 +138,7 @@ async function renderOwnerDashboard(req, res) {
 }
 
 router.get("/pulpit", asyncHandler(renderDashboard));
-router.get("/pulpit-legacy", superOnly, asyncHandler(renderOwnerDashboard));
+router.get("/pulpit-legacy", asyncHandler(renderOwnerDashboard));
 
 require("./modules/courses")(router, { renderStage });
 require("./modules/payments")(router, { renderStage });

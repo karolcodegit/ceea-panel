@@ -60,20 +60,21 @@
               <td><%= h.formatDate(item.createdAt) %></td>
               <td>
                 <div class="adm-sponsor-actions">
-                  <% if (adminUser && adminUser.isSuper) { %>
+                  <% if (adminUser) { %>
                     <form method="POST" action="<%= modulePrefix %><%= item.markPaidAction %>" data-confirm="Zaksięgować wpłatę dla <%= item.name %>? Osoba otrzyma mail z potwierdzeniem.">
                       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                       <input type="hidden" name="back" value="oczekujace" />
                       <button class="adm-button adm-button-primary" type="submit">Zaksięguj wpłatę</button>
                     </form>
+                  <% } %>
+                  <% if (adminUser) { %>
                     <form method="POST" action="<%= modulePrefix %><%= item.cancelAction %>" data-confirm="Anulować płatność dla <%= item.name %>? Pozycja zniknie z listy oczekujących.">
                       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                       <input type="hidden" name="back" value="oczekujace" />
                       <button class="adm-button" type="submit">Anuluj</button>
                     </form>
-                  <% } else { %>
-                    <a class="adm-table-link" href="<%= modulePrefix %><%= item.href %>">Otwórz →</a>
                   <% } %>
+                  <a class="adm-table-link" href="<%= modulePrefix %><%= item.href %>">Otwórz →</a>
                 </div>
               </td>
             </tr>

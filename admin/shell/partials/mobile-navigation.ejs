@@ -28,7 +28,7 @@
   <div class="adm-drawer-foot">
     <a href="<%= adminPrefix %>/profil">Profil</a>
     <a href="<%= adminPrefix %>/ustawienia">Ustawienia</a>
-    <% if (locals.adminUser && adminUser.isSuper) { %>
+    <% if (locals.adminUser) { %>
       <a href="<%= adminPrefix %>/pulpit-legacy">Pulpit ownerski</a>
     <% } %>
   </div>

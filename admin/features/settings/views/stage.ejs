@@ -1,25 +1,18 @@
 <section class="adm-module" aria-label="Ustawienia">
   <header class="adm-module-header">
-    <div><p class="adm-kicker">Firma · klucze · kopie</p><h1>Ustawienia</h1><p>Dane firmy, klucze API i eksport danych.</p></div>
-    <% if (isSuperUser) { %>
-      <div class="adm-export-actions">
-        <a class="adm-button" href="<%= modulePrefix %>/ustawienia/eksport">Eksport backupu JSON</a>
-      </div>
-    <% } %>
+    <div><p class="adm-kicker"><%= isSuperUser ? 'Firma · klucze · kopie' : 'Firma · kopie' %></p><h1>Ustawienia</h1><p><%= isSuperUser ? 'Dane firmy, klucze API i eksport danych.' : 'Dane firmy i eksport danych.' %></p></div>
+    <div class="adm-export-actions">
+      <a class="adm-button" href="<%= modulePrefix %>/ustawienia/eksport">Eksport backupu JSON</a>
+    </div>
   </header>
 
   <% if (query.success) { %><p class="adm-notice is-ok"><%= query.success %></p><% } %>
   <% if (query.error) { %><p class="adm-notice is-alert"><%= query.error %></p><% } %>
 
   <section class="adm-panel adm-form-panel">
-    <div class="adm-panel-title"><h2>Dane firmy</h2><% if (!isSuperUser) { %><span>Tylko odczyt</span><% } %></div>
-    <% if (isSuperUser) { %>
+    <div class="adm-panel-title"><h2>Dane firmy</h2></div>
     <form method="POST" action="<%= modulePrefix %>/ustawienia/firma" class="adm-detail-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-    <% } else { %>
-    <p class="adm-muted">Edycja danych firmy i numeru konta wymaga uprawnień super admina.</p>
-    <fieldset disabled style="border:0;padding:0;margin:0"><div class="adm-detail-form">
-    <% } %>
       <label>Nazwa firmy<input type="text" name="name_company" value="<%= company?.name_company || '' %>" /></label>
       <label>Email<input type="email" name="email" value="<%= company?.email || '' %>" /></label>
       <label class="is-wide">Opis<textarea name="description" rows="3"><%= company?.description || '' %></textarea></label>
@@ -35,14 +28,8 @@
       <label>Facebook<input type="text" name="facebook" value="<%= company?.facebook || '' %>" /></label>
       <label>YouTube<input type="text" name="youtube" value="<%= company?.youtube || '' %>" /></label>
       <label class="is-wide">Godziny otwarcia<input type="text" name="opening_hours" value="<%= company?.opening_hours || '' %>" /></label>
-      <% if (isSuperUser) { %>
-        <button type="submit" class="adm-button adm-button-primary">Zapisz dane firmy</button>
-      <% } %>
-    <% if (isSuperUser) { %>
+      <button type="submit" class="adm-button adm-button-primary">Zapisz dane firmy</button>
     </form>
-    <% } else { %>
-    </div></fieldset>
-    <% } %>
   </section>
 
   <% if (isSuperUser) { %>
@@ -90,6 +77,7 @@
   <% } %>
 </section>
 
+<% if (isSuperUser) { %>
 <div id="keyRevealModal" class="adm-preview-modal hidden" role="dialog" aria-modal="true" aria-labelledby="keyRevealTitle">
   <div class="adm-preview-backdrop" id="keyRevealBackdrop"></div>
   <div class="adm-preview-dialog adm-sponsor-dialog">
@@ -149,3 +137,4 @@
     });
   })();
 </script>
+<% } %>

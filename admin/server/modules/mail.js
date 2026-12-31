@@ -1,5 +1,4 @@
 const supabase = require("../../../config/supabase");
-const { superOnly } = require("../../../middleware/auth");
 const { listTemplates, getTemplate, getTemplateDefaults, renderTemplate, fetchCourseForTemplates } = require("../../../services/email");
 const mailHelpers = require("../../../services/mailHelpers");
 const { getMailSendUsage, polpoLimits, EMAIL_DAILY_LIMIT } = require("../../../services/mailUsage");
@@ -110,7 +109,7 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/maile", superOnly, async (req, res) => {
+  router.post("/maile", async (req, res) => {
     try {
       const { courseId, templateKey, subject, preheader } = req.body;
       const tpl = getTemplate(templateKey, { allowTransactional: false });
@@ -180,7 +179,7 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/maile/retry-all", superOnly, async (req, res) => {
+  router.post("/maile/retry-all", async (req, res) => {
     try {
       const queue = req.app.get("emailQueue");
       if (!queue) throw new Error("Kolejka mailowa nie jest zainicjalizowana");
@@ -202,7 +201,7 @@ module.exports = function registerMailRoutes(router, { renderStage }) {
     }
   });
 
-  router.post("/maile/retry/:id", superOnly, async (req, res) => {
+  router.post("/maile/retry/:id", async (req, res) => {
     try {
       const queue = req.app.get("emailQueue");
       if (!queue) throw new Error("Kolejka mailowa nie jest zainicjalizowana");

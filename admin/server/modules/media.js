@@ -1,6 +1,4 @@
 const crypto = require("crypto");
-const { superOnly } = require("../../../middleware/auth");
-
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME;
 const PRESET = process.env.CLOUDINARY_UPLOAD_PRESET;
 const API_KEY = process.env.CLOUDINARY_API_KEY;
@@ -105,7 +103,7 @@ module.exports = function registerMediaRoutes(router, { renderStage }) {
     }
   });
 
-  router.get("/api/media/sign", superOnly, async (req, res) => {
+  router.get("/api/media/sign", async (req, res) => {
     try {
       const username = process.env.CLOUDINARY_ML_USER;
       if (!CLOUD || !API_KEY || !API_SECRET || !username) {
@@ -119,7 +117,7 @@ module.exports = function registerMediaRoutes(router, { renderStage }) {
     }
   });
 
-  router.get("/api/media/test", superOnly, async (req, res) => {
+  router.get("/api/media/test", async (req, res) => {
     const checks = { cloudName: !!CLOUD, uploadPreset: !!PRESET, apiKey: !!API_KEY, apiSecret: !!API_SECRET, adminApi: false };
     let message = "";
     try {
